@@ -8,16 +8,17 @@
 
 #include "alarm.h"
 #include "config.h"
+#include "home_wifi.h"
 
 extern const char INDEX_START[] asm("_binary_web_index_html_start");
 extern const char INDEX_END[] asm("_binary_web_index_html_end");
+extern const char LOGO_START[] asm("_binary_web_logo_png_start");
+extern const char LOGO_END[] asm("_binary_web_logo_png_end");
 
 static Alarm alarmLogic;
 static SemaphoreHandle_t alarmMutex;
 static Preferences prefs;
 static DNSServer dns;
-static bool homeActive = false;
-static uint32_t homeLastSeen = 0;
 static bool otaActive = false;
 
 static int64_t nowMs() { return esp_timer_get_time() / 1000; }
@@ -34,6 +35,7 @@ static void alarmTask(void*) {
     {
       Lock lock;
       const int64_t now = nowMs();
+      alarmLogic.lockInput((digitalRead(PIN_SCHLUESSEL) == LOW) == SCHLUESSEL_GESCHLOSSEN_SPERRT, now);
       alarmLogic.buttonInput(digitalRead(PIN_KNOPF) == LOW, now);
       blitz = alarmLogic.output(BLITZ, now);
       sirene = alarmLogic.output(SIRENE, now);
@@ -54,12 +56,24 @@ static void loadConfig() {
   cfg.action = static_cast<Action>(prefs.getUChar("action", static_cast<uint8_t>(cfg.action)));
   cfg.pauseS = prefs.getUInt("pauseS", cfg.pauseS);
   alarmLogic.setButtonConfig(cfg);  // ungültige Werte: Standard bleibt
+
+  SavedTimer timers[Alarm::MAX_TIMERS];
+  const size_t bytes = prefs.getBytes("timers", timers, sizeof(timers));
+  for (size_t i = 0; i < bytes / sizeof(SavedTimer); i++) alarmLogic.addTimer(timers[i]);
 }
 
-static void saveConfig(const ButtonConfig& cfg) {
+static void saveButton(const ButtonConfig& cfg) {
   prefs.putBool("enabled", cfg.enabled);
   prefs.putUChar("action", static_cast<uint8_t>(cfg.action));
   prefs.putUInt("pauseS", cfg.pauseS);
+}
+
+static void saveTimers(const std::vector<SavedTimer>& timers) {
+  if (timers.empty()) {
+    prefs.remove("timers");
+  } else {
+    prefs.putBytes("timers", timers.data(), timers.size() * sizeof(SavedTimer));
+  }
 }
 
 // --- Webserver ---------------------------------------------------------
@@ -71,12 +85,22 @@ static esp_err_t sendIndex(httpd_req_t* req) {
   return httpd_resp_send(req, INDEX_START, INDEX_END - INDEX_START - 1);
 }
 
+static esp_err_t sendLogo(httpd_req_t* req) {
+  httpd_resp_set_type(req, "image/png");
+  httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+  return httpd_resp_send(req, LOGO_START, LOGO_END - LOGO_START);
+}
+
 static esp_err_t sendState(httpd_req_t* req) {
   std::string json;
   {
     Lock lock;
     json = alarmLogic.stateJson(nowMs());
   }
+  const uint32_t ip = homeWifiIp();
+  json.pop_back();
+  json += std::string(",\"home\":{\"state\":\"") + homeWifiState() + "\",\"ip\":\"" +
+          (ip ? IPAddress(ip).toString().c_str() : "") + "\"}}";
   httpd_resp_set_type(req, "application/json");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_send(req, json.data(), json.size());
@@ -95,21 +119,33 @@ static esp_err_t postApi(httpd_req_t* req) {
   }
 
   const std::string name = req->uri + strlen("/api/");
+  if (name == "home-retry") {
+    homeWifiRetry();
+    return sendState(req);
+  }
   ApiResult result;
   ButtonConfig cfg;
+  std::vector<SavedTimer> timers;
   {
     Lock lock;
     result = handleApi(alarmLogic, name, std::string(body, len), nowMs());
     cfg = alarmLogic.buttonConfig();
+    timers = alarmLogic.savedTimers();
   }
   switch (result) {
-    case ApiResult::OkSaveConfig:
-      saveConfig(cfg);
+    case ApiResult::OkSaveButton:
+      saveButton(cfg);
+      return sendState(req);
+    case ApiResult::OkSaveTimers:
+      saveTimers(timers);
       return sendState(req);
     case ApiResult::Ok:
       return sendState(req);
     case ApiResult::NotFound:
       return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Unbekannte Funktion");
+    case ApiResult::Locked:
+      httpd_resp_set_status(req, "409 Conflict");
+      return httpd_resp_sendstr(req, "Am Schlüsselschalter gesperrt");
     case ApiResult::BadRequest:
       break;
   }
@@ -148,68 +184,28 @@ static void startWebServer() {
     httpd_register_uri_handler(server, &r);
   };
   route("/", HTTP_GET, sendIndex);
+  route("/logo.png", HTTP_GET, sendLogo);
   route("/api/state", HTTP_GET, sendState);
   route("/api/*", HTTP_POST, postApi);
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirectToPortal);
 }
 
-// Sucht das Heim-WLAN einmal beim Start, gezielt und mit kurzer Zeit je Kanal,
-// damit das eigene WLAN schnell da ist. Rückgabe: dessen Kanal, 0 = nicht da.
-static int findHomeNetwork() {
-  if (!HEIM_SSID[0]) return 0;
-  WiFi.mode(WIFI_STA);
-  const uint32_t start = millis();
-  const int count = WiFi.scanNetworks(false, false, false, HEIM_SUCHE_MS_JE_KANAL, 0, HEIM_SSID);
-  int channel = 0;
-  for (int i = 0; i < count && !channel; i++) {
-    if (WiFi.SSID(i) == HEIM_SSID) channel = WiFi.channel(i);
-  }
-  WiFi.scanDelete();
-  Serial.printf("Heim-WLAN %s (Suche %lu ms)\n", channel ? "gefunden" : "nicht gefunden",
-                static_cast<unsigned long>(millis() - start));
-  return channel;
-}
-
 static void startWifi() {
   WiFi.persistent(false);
   WiFi.setHostname(HOSTNAME);
-  const int homeChannel = findHomeNetwork();
-  homeActive = homeChannel != 0;
-  WiFi.mode(homeActive ? WIFI_AP_STA : WIFI_AP);
-
   // Eigenes WLAN und Heim-WLAN teilen sich ein Funkmodul und damit den Kanal.
+  const int homeChannel = homeWifiSearch();
+  WiFi.mode(homeChannel ? WIFI_AP_STA : WIFI_AP);
+
   const char* password = WLAN_PASSWORT[0] ? WLAN_PASSWORT : nullptr;
-  if (!WiFi.softAP(WLAN_SSID, password, homeActive ? homeChannel : WLAN_KANAL, 0,
+  if (!WiFi.softAP(WLAN_SSID, password, homeChannel ? homeChannel : WLAN_KANAL, 0,
                    WLAN_MAX_GERAETE)) {
     Serial.println("FEHLER: WLAN startet nicht");
   }
   dns.start(53, "*", WiFi.softAPIP());
   Serial.printf("WLAN \"%s\" (%s), http://%s/\n", WLAN_SSID,
                 password ? "mit Passwort" : "offen", WiFi.softAPIP().toString().c_str());
-
-  if (homeActive) {
-    WiFi.begin(HEIM_SSID, HEIM_PASSWORT, homeChannel);
-    homeLastSeen = millis();
-  }
-}
-
-// Die Suche nach einem verschwundenen Heim-WLAN würde das eigene WLAN stören.
-// Deshalb bald aufgeben, bis zum nächsten Neustart.
-static void watchHomeNetwork() {
-  if (!homeActive) return;
-  static bool wasConnected = false;
-  const bool connected = WiFi.status() == WL_CONNECTED;
-  if (connected && !wasConnected) {
-    Serial.printf("Heim-WLAN verbunden, http://%s/\n", WiFi.localIP().toString().c_str());
-  }
-  wasConnected = connected;
-  if (connected) {
-    homeLastSeen = millis();
-  } else if (millis() - homeLastSeen > HEIM_AUFGEBEN_MS) {
-    Serial.println("Heim-WLAN nicht erreichbar, nur noch eigenes WLAN");
-    homeActive = false;
-    WiFi.enableSTA(false);
-  }
+  homeWifiBegin();
 }
 
 static void startOta() {
@@ -235,6 +231,7 @@ void setup() {
     digitalWrite(pin, LOW);
   }
   pinMode(PIN_KNOPF, INPUT_PULLUP);
+  pinMode(PIN_SCHLUESSEL, INPUT_PULLUP);
   Serial.begin(115200);
 
   alarmMutex = xSemaphoreCreateMutex();
@@ -248,7 +245,7 @@ void setup() {
 
 void loop() {
   dns.processNextRequest();
-  watchHomeNetwork();
+  homeWifiLoop();
   if (otaActive) ArduinoOTA.handle();
   delay(10);
 }

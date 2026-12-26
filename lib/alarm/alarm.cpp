@@ -2,60 +2,136 @@
 
 static constexpr int64_t DEBOUNCE_MS = 30;
 
+static uint8_t bit(int channel) { return static_cast<uint8_t>(1u << channel); }
+
 void Alarm::setOn(Channel c) {
-  ch_[c] = State();
-  ch_[c].mode = Mode::On;
+  if (locked()) return;
+  manual_[c] = true;
+  pausedUntil_[c] = 0;
 }
 
-void Alarm::setOff(Channel c) { ch_[c] = State(); }
+void Alarm::setOff(Channel c) {
+  manual_[c] = false;
+  pausedUntil_[c] = 0;
+  for (Timer& t : timers_) t.running &= ~bit(c);
+}
 
-bool Alarm::setTimer(Channel c, const TimerSpec& s, int64_t now) {
+// --- Timer -------------------------------------------------------------
+
+uint32_t Alarm::addTimer(const SavedTimer& timer) {
+  const TimerSpec& s = timer.spec;
+  if (timers_.size() >= MAX_TIMERS) return 0;
+  if (timer.channels == 0 || timer.channels >= bit(CHANNELS)) return 0;
   if (s.delayS > MAX_SECONDS || s.onS > MAX_SECONDS || s.offS > MAX_SECONDS ||
       s.cycles > MAX_CYCLES) {
-    return false;
+    return 0;
   }
   // Wiederholungen brauchen eine Pause, sonst wäre der Kanal einfach dauernd an.
-  if (s.onS > 0 && s.cycles != 1 && s.offS == 0) return false;
-  ch_[c] = State();
-  ch_[c].mode = Mode::Timer;
-  ch_[c].spec = s;
-  ch_[c].start = now;
+  if (s.onS > 0 && s.cycles != 1 && s.offS == 0) return 0;
+  Timer t;
+  t.id = nextId_++;
+  t.saved = timer;
+  timers_.push_back(t);
+  return t.id;
+}
+
+Alarm::Timer* Alarm::find(uint32_t id) {
+  for (Timer& t : timers_) {
+    if (t.id == id) return &t;
+  }
+  return nullptr;
+}
+
+bool Alarm::startTimer(uint32_t id, int64_t now) {
+  Timer* t = find(id);
+  if (!t || locked()) return false;
+  t->running = t->saved.channels;
+  t->start = now;
+  for (int c = 0; c < CHANNELS; c++) {
+    if (!(t->running & bit(c))) continue;
+    pausedUntil_[c] = 0;
+    // Ein sofort startender Timer übernimmt den Kanal. Sonst bliebe er bei
+    // "noch 2 min an" nach Ablauf durch das Einschalten von Hand weiter an.
+    if (t->saved.spec.delayS == 0) manual_[c] = false;
+  }
   return true;
 }
 
-Alarm::PhaseInfo Alarm::phase(Channel c, int64_t now) {
-  State& st = ch_[c];
-  if (st.mode == Mode::Off) return {Phase::Off, -1, 0};
-  if (st.mode == Mode::On) return {Phase::On, -1, 0};
+bool Alarm::stopTimer(uint32_t id) {
+  Timer* t = find(id);
+  if (!t) return false;
+  t->running = 0;
+  return true;
+}
 
-  const int64_t delay = st.spec.delayS * 1000LL;
-  const int64_t on = st.spec.onS * 1000LL;
-  const int64_t period = on + st.spec.offS * 1000LL;
-  int64_t t = now - st.start;
+bool Alarm::deleteTimer(uint32_t id) {
+  Timer* t = find(id);
+  if (!t) return false;
+  timers_.erase(timers_.begin() + (t - timers_.data()));
+  return true;
+}
+
+std::vector<SavedTimer> Alarm::savedTimers() const {
+  std::vector<SavedTimer> result;
+  for (const Timer& t : timers_) result.push_back(t.saved);
+  return result;
+}
+
+Alarm::PhaseInfo Alarm::phase(const Timer& timer, int64_t now) {
+  if (!timer.running) return {Phase::Off, -1, 0};
+  const TimerSpec& spec = timer.saved.spec;
+  const int64_t delay = spec.delayS * 1000LL;
+  const int64_t on = spec.onS * 1000LL;
+  const int64_t period = on + spec.offS * 1000LL;
+  int64_t t = now - timer.start;
   if (t < delay) return {Phase::Waiting, delay - t, 0};
   t -= delay;
   if (on == 0) return {Phase::On, -1, 1};
 
   const int64_t n = t / period;
   const int64_t r = t % period;
-  const bool last = st.spec.cycles != 0 && n >= st.spec.cycles - 1;
-  if (last && (n >= st.spec.cycles || r >= on)) {
-    setOff(c);
-    return {Phase::Off, -1, 0};
-  }
+  const bool last = spec.cycles != 0 && n >= spec.cycles - 1;
+  if (last && (n >= spec.cycles || r >= on)) return {Phase::Off, -1, 0};
   if (r < on) return {Phase::On, on - r, uint32_t(n + 1)};
   return {Phase::Pause, period - r, uint32_t(n + 1)};
 }
 
+void Alarm::stopFinished(int64_t now) {
+  for (Timer& t : timers_) {
+    if (phase(t, now).phase == Phase::Off) t.running = 0;
+  }
+  for (int c = 0; c < CHANNELS; c++) {
+    if (!begun(static_cast<Channel>(c), now)) pausedUntil_[c] = 0;
+  }
+}
+
+bool Alarm::begun(Channel c, int64_t now) {
+  if (manual_[c]) return true;
+  for (const Timer& t : timers_) {
+    const Phase p = phase(t, now).phase;
+    if ((t.running & bit(c)) && (p == Phase::On || p == Phase::Pause)) return true;
+  }
+  return false;
+}
+
+// --- Ausgänge ----------------------------------------------------------
+
 void Alarm::pause(Channel c, uint32_t seconds, int64_t now) {
-  const Phase p = phase(c, now).phase;
-  if (p == Phase::Off || p == Phase::Waiting) return;
-  ch_[c].pausedUntil = now + seconds * 1000LL;
+  if (begun(c, now)) pausedUntil_[c] = now + seconds * 1000LL;
 }
 
 bool Alarm::output(Channel c, int64_t now) {
-  return phase(c, now).phase == Phase::On && now >= ch_[c].pausedUntil;
+  if (locked()) return false;
+  stopFinished(now);
+  if (now < pausedUntil_[c]) return false;
+  if (manual_[c]) return true;
+  for (const Timer& t : timers_) {
+    if ((t.running & bit(c)) && phase(t, now).phase == Phase::On) return true;
+  }
+  return false;
 }
+
+// --- Knopf -------------------------------------------------------------
 
 bool Alarm::setButtonConfig(const ButtonConfig& cfg) {
   if (cfg.action < Action::AllOff || cfg.action >= Action::Count) return false;
@@ -64,23 +140,34 @@ bool Alarm::setButtonConfig(const ButtonConfig& cfg) {
   return true;
 }
 
-void Alarm::buttonInput(bool raw, int64_t now) {
-  if (!sampled_) {
-    // Beim Einschalten bereits gedrückter Knopf zählt nicht als Druck.
-    sampled_ = true;
-    rawPressed_ = pressed_ = raw;
-    rawSince_ = now;
-    return;
+bool Alarm::Input::update(bool pressed, int64_t now) {
+  if (!sampled || pressed != raw) {
+    raw = pressed;
+    since = now;
   }
-  if (raw != rawPressed_) {
-    rawPressed_ = raw;
-    rawSince_ = now;
+  if (!sampled) {
+    // Der Zustand beim Einschalten gilt sofort und nicht als Änderung.
+    sampled = true;
+    value = raw;
+    return false;
   }
-  if (rawPressed_ == pressed_ || now - rawSince_ < DEBOUNCE_MS) return;
-  pressed_ = rawPressed_;
-  if (!pressed_) return;
+  if (raw == value || now - since < DEBOUNCE_MS) return false;
+  value = raw;
+  return true;
+}
+
+void Alarm::lockInput(bool locked, int64_t now) {
+  lock_.update(locked, now);
+  if (!lock_.value) return;
+  for (int c = 0; c < CHANNELS; c++) setOff(static_cast<Channel>(c));
+  pending_ = false;
+}
+
+void Alarm::buttonInput(bool pressed, int64_t now) {
+  if (!button_.update(pressed, now) || !button_.value) return;
   presses_++;
   lastPress_ = now;
+  if (locked()) return;
   if (cfg_.enabled) {
     pending_ = false;
     runAction(now);
@@ -89,22 +176,27 @@ void Alarm::buttonInput(bool raw, int64_t now) {
   }
 }
 
+// Noch wartende Timer bleiben bestehen: Zu frühes Drücken soll einen geplanten
+// Alarm nicht unbemerkt verhindern.
+void Alarm::buttonOff(Channel c, int64_t now) {
+  manual_[c] = false;
+  pausedUntil_[c] = 0;
+  for (Timer& t : timers_) {
+    if (phase(t, now).phase != Phase::Waiting) t.running &= ~bit(c);
+  }
+}
+
 void Alarm::runAction(int64_t now) {
-  // Ein noch wartender Timer bleibt bestehen: Zu frühes Drücken soll einen
-  // geplanten Alarm nicht unbemerkt verhindern.
-  auto stop = [&](Channel c) {
-    if (phase(c, now).phase != Phase::Waiting) setOff(c);
-  };
   switch (cfg_.action) {
     case Action::AllOff:
-      stop(BLITZ);
-      stop(SIRENE);
+      buttonOff(BLITZ, now);
+      buttonOff(SIRENE, now);
       break;
     case Action::SoundOff:
-      stop(SIRENE);
+      buttonOff(SIRENE, now);
       break;
     case Action::FlashOff:
-      stop(BLITZ);
+      buttonOff(BLITZ, now);
       break;
     case Action::SoundPause:
       pause(SIRENE, cfg_.pauseS, now);
@@ -122,26 +214,38 @@ void Alarm::runAction(int64_t now) {
   }
 }
 
+// --- Zustand als JSON --------------------------------------------------
+
 std::string Alarm::stateJson(int64_t now) {
   static const char* const PHASES[] = {"off", "waiting", "on", "pause"};
   auto num = [](int64_t v) { return std::to_string(static_cast<long long>(v)); };
   auto boolean = [](bool v) { return std::string(v ? "true" : "false"); };
 
+  stopFinished(now);
   std::string j = "{\"channels\":[";
   for (int i = 0; i < CHANNELS; i++) {
     const Channel c = static_cast<Channel>(i);
-    const PhaseInfo p = phase(c, now);
-    const State& st = ch_[c];
     if (i) j += ",";
     j += "{\"out\":" + boolean(output(c, now));
-    j += ",\"timer\":" + boolean(st.mode == Mode::Timer);
-    j += std::string(",\"phase\":\"") + PHASES[static_cast<int>(p.phase)] + "\"";
-    j += ",\"remaining\":" + num(p.remainingMs);
-    j += ",\"cycle\":" + num(p.cycle);
-    j += ",\"cycles\":" + num(st.spec.cycles);
-    j += ",\"muted\":" + num(st.pausedUntil > now ? st.pausedUntil - now : 0) + "}";
+    j += ",\"manual\":" + boolean(manual_[c]);
+    j += ",\"begun\":" + boolean(begun(c, now));
+    j += ",\"muted\":" + num(pausedUntil_[c] > now ? pausedUntil_[c] - now : 0) + "}";
   }
-  j += "],\"button\":{\"pressed\":" + boolean(pressed_);
+  j += "],\"timers\":[";
+  for (size_t i = 0; i < timers_.size(); i++) {
+    const Timer& t = timers_[i];
+    const PhaseInfo p = phase(t, now);
+    if (i) j += ",";
+    j += "{\"id\":" + num(t.id) + ",\"channels\":" + num(t.saved.channels);
+    j += ",\"running\":" + num(t.running);
+    j += ",\"delay\":" + num(t.saved.spec.delayS) + ",\"on\":" + num(t.saved.spec.onS);
+    j += ",\"off\":" + num(t.saved.spec.offS) + ",\"cycles\":" + num(t.saved.spec.cycles);
+    j += std::string(",\"phase\":\"") + PHASES[static_cast<int>(p.phase)] + "\"";
+    j += ",\"remaining\":" + num(p.remainingMs) + ",\"cycle\":" + num(p.cycle) + "}";
+  }
+  j += "],\"maxTimers\":" + num(MAX_TIMERS);
+  j += ",\"locked\":" + boolean(locked());
+  j += ",\"button\":{\"pressed\":" + boolean(button_.value);
   j += ",\"pending\":" + boolean(pending_);
   j += ",\"presses\":" + num(presses_);
   j += ",\"lastAgo\":" + num(presses_ ? now - lastPress_ : -1);
@@ -169,7 +273,7 @@ static bool field(const std::string& body, const std::string& key, std::string& 
 
 static bool number(const std::string& body, const std::string& key, uint32_t& out) {
   std::string s;
-  if (!field(body, key, s) || s.empty() || s.size() > 6) return false;
+  if (!field(body, key, s) || s.empty() || s.size() > 9) return false;
   uint32_t v = 0;
   for (char c : s) {
     if (c < '0' || c > '9') return false;
@@ -196,35 +300,54 @@ ApiResult handleApi(Alarm& alarm, const std::string& name, const std::string& bo
     cfg.enabled = enabled == 1;
     cfg.action = static_cast<Action>(action);
     cfg.pauseS = pauseS;
-    return alarm.setButtonConfig(cfg) ? ApiResult::OkSaveConfig : ApiResult::BadRequest;
+    return alarm.setButtonConfig(cfg) ? ApiResult::OkSaveButton : ApiResult::BadRequest;
   }
 
-  if (name != "set" && name != "timer" && name != "pause") return ApiResult::NotFound;
+  if (name == "timer-start" || name == "timer-stop" || name == "timer-delete") {
+    uint32_t id;
+    if (!number(body, "id", id)) return ApiResult::BadRequest;
+    if (name == "timer-start" && alarm.locked()) return ApiResult::Locked;
+    if (name == "timer-delete") {
+      return alarm.deleteTimer(id) ? ApiResult::OkSaveTimers : ApiResult::BadRequest;
+    }
+    const bool ok = name == "timer-start" ? alarm.startTimer(id, now) : alarm.stopTimer(id);
+    return ok ? ApiResult::Ok : ApiResult::BadRequest;
+  }
+
+  if (name != "set" && name != "timer-add" && name != "pause") return ApiResult::NotFound;
 
   std::string ch;
   if (!field(body, "ch", ch)) return ApiResult::BadRequest;
   const bool use[CHANNELS] = {ch == "blitz" || ch == "all", ch == "sirene" || ch == "all"};
   if (!use[BLITZ] && !use[SIRENE]) return ApiResult::BadRequest;
 
+  if (name == "timer-add") {
+    SavedTimer t;
+    uint32_t start;
+    t.channels = (use[BLITZ] ? bit(BLITZ) : 0) | (use[SIRENE] ? bit(SIRENE) : 0);
+    if (!number(body, "delay", t.spec.delayS) || !number(body, "on", t.spec.onS) ||
+        !number(body, "off", t.spec.offS) || !number(body, "cycles", t.spec.cycles) ||
+        !number(body, "start", start) || start > 1) {
+      return ApiResult::BadRequest;
+    }
+    if (start && alarm.locked()) return ApiResult::Locked;
+    const uint32_t id = alarm.addTimer(t);
+    if (!id) return ApiResult::BadRequest;
+    if (start) alarm.startTimer(id, now);
+    return ApiResult::OkSaveTimers;
+  }
+
   uint32_t on = 0, seconds = 0;
-  TimerSpec spec;
   if (name == "set" && (!number(body, "on", on) || on > 1)) return ApiResult::BadRequest;
+  if (on && alarm.locked()) return ApiResult::Locked;
   if (name == "pause" &&
       (!number(body, "seconds", seconds) || seconds > Alarm::MAX_SECONDS)) {
     return ApiResult::BadRequest;
   }
-  if (name == "timer" &&
-      (!number(body, "delay", spec.delayS) || !number(body, "on", spec.onS) ||
-       !number(body, "off", spec.offS) || !number(body, "cycles", spec.cycles))) {
-    return ApiResult::BadRequest;
-  }
-
   for (int i = 0; i < CHANNELS; i++) {
     if (!use[i]) continue;
     const Channel c = static_cast<Channel>(i);
-    if (name == "timer") {
-      if (!alarm.setTimer(c, spec, now)) return ApiResult::BadRequest;
-    } else if (name == "pause") {
+    if (name == "pause") {
       alarm.pause(c, seconds, now);
     } else if (on) {
       alarm.setOn(c);

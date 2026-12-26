@@ -9,16 +9,19 @@ Alarmsteuerung mit Blitz und Sirene für Atemschutzübungen beim THW Donaueschin
 
 - Eigenes WLAN mit Captive Portal, die Oberfläche öffnet sich beim Verbinden meist von selbst
 - Blitz und Sirene einzeln oder zusammen schalten
-- Timer: Intervall (z. B. 1 min an, 1 min aus), „noch 2 min an“, „in 2 min an“
+- Bis zu 10 gespeicherte Timer, die gleichzeitig laufen können: Intervall (z. B. 1 min an, 1 min aus), einmal für eine feste Dauer oder dauerhaft, jeweils sofort oder verzögert
+- Schlüsselschalter, der alles ausschaltet und neue Alarme sperrt
 - Roter Knopf mit wählbarer Funktion: Alarm ganz aus, nur Sirene aus, nur Blitz aus, Sirene oder beides pausieren, Alarm auslösen
 - Knopffunktion abschaltbar: Der Druck wird dann nur auf dem Handy gemeldet
-- Dunkle und helle Darstellung
+- Dunkle und helle Darstellung nach den THW-Gestaltungsrichtlinien
 - Updates per WLAN (OTA)
 
 Gut zu wissen:
 
-- Nach einem Neustart oder Stromausfall ist der Alarm immer aus. Nur die Knopfeinstellungen bleiben gespeichert.
+- Nach einem Neustart oder Stromausfall ist der Alarm immer aus. Knopfeinstellungen und Timer bleiben gespeichert, die Timer sind dann gestoppt.
 - Timer und Knopf laufen auf dem Board weiter, auch wenn kein Handy verbunden ist.
+- Ist ein Kanal durch mehrere Timer gleichzeitig an, geht er erst aus, wenn keiner davon ihn mehr einschaltet.
+- Ein sofort startender Timer übernimmt einen von Hand eingeschalteten Kanal, nach Ablauf ist er aus.
 - Der Knopf bricht einen Timer nicht ab, der noch auf seinen Start wartet. „Alles aus“ in der Oberfläche schon.
 
 ## Bedienung
@@ -41,6 +44,7 @@ Gut zu wissen:
 | Relais 2: Sirene | 17 (HIGH = an) |
 | LED (an, solange ein Relais an ist) | 23 |
 | Roter Knopf | 32 (gegen GND) |
+| Schlüsselschalter | 33 (gegen GND) |
 | Taster IO0 | 0 |
 
 Der Taster EN löst einen Reset aus. Die Pinbelegung stammt aus der [ESPHome-Dokumentation](https://devices.esphome.io/devices/esp32-relay-x2/).
@@ -65,9 +69,21 @@ Der Taster EN löst einen Reset aus. Die Pinbelegung stammt aus der [ESPHome-Dok
 
 ### Roter Knopf
 
-Einen Taster (Schließer) zwischen **GPIO 32** und **GND** anschließen, ohne Fremdspannung. Vorher prüfen, ob IO32 auf der Stiftleiste herausgeführt ist. Sonst `PIN_KNOPF` in `src/config.h` ändern, z. B. auf 33, 25, 26 oder 27.
+Einen Taster (Schließer) zwischen **GPIO 32** und **GND** anschließen, ohne Fremdspannung. Vorher prüfen, ob IO32 auf der Stiftleiste herausgeführt ist. Sonst `PIN_KNOPF` in `src/config.h` ändern, z. B. auf 25, 26 oder 27.
 
 Der interne Pull-up reicht für kurze Leitungen. Bei mehreren Metern zusätzlich 4,7 kΩ zwischen GPIO 32 und 3,3 V sowie 100 nF zwischen GPIO 32 und GND direkt am Board vorsehen. Sonst kann der Knopf durch Störungen von selbst auslösen.
+
+### Schlüsselschalter
+
+Den Kontakt zwischen **GPIO 33** und **GND** anschließen, ohne Fremdspannung. Für lange Leitungen gilt dieselbe Entstörung wie beim Knopf.
+
+- Kontakt geschlossen = **gesperrt**: Alarm und alle Timer gehen aus, auch wartende. Handy, Knopf und Timer können nichts mehr auslösen. Die Oberfläche zeigt „Alarm gesperrt“.
+- Kontakt offen = **freigegeben**. Der Alarm bleibt aus, bis ihn jemand neu auslöst.
+
+Ohne angeschlossenen Schalter ist das System also freigegeben. Soll auch ein Kabelbruch sperren, in `src/config.h` `SCHLUESSEL_GESCHLOSSEN_SPERRT` auf `false` setzen. Dann ist der offene Kontakt gesperrt.
+
+> [!WARNING]
+> Die Sperre wirkt nur in der Software. Vor Arbeiten an Blitz, Sirene oder Relaisklemmen die Versorgung trennen.
 
 ## Treiberproblem CH340 (Windows)
 
@@ -102,7 +118,7 @@ Die Zugangsdaten stehen in `src/secrets.h`. Der erste Build legt die Datei aus d
 > Dieses Repo ist öffentlich. Echte Zugangsdaten nie in `secrets.example.h` eintragen und keine gebaute `firmware.bin` weitergeben: Sie enthält die Passwörter im Klartext.
 
 - `OTA_PASSWORT`: Ohne Passwort bleibt OTA abgeschaltet, weil sonst jeder im offenen WLAN das Board umprogrammieren könnte. Erlaubt sind Buchstaben ohne Umlaute, Ziffern und `_ . -`.
-- `HEIM_SSID`, `HEIM_PASSWORT`: Findet das Board dieses WLAN beim Einschalten, verbindet es sich zusätzlich damit. Gesucht wird nur beim Start und nur kurz (rund 2 Sekunden), danach startet in jedem Fall das eigene WLAN. Klappt die Verbindung zum Heim-WLAN 20 Sekunden lang nicht, gibt das Board bis zum nächsten Neustart auf. Auch im Heim-WLAN ist die Oberfläche ohne Anmeldung erreichbar.
+- `HEIM_SSID`, `HEIM_PASSWORT`: Findet das Board dieses WLAN beim Einschalten, verbindet es sich zusätzlich damit. Beim Start sucht es rund 2 Sekunden, danach startet in jedem Fall das eigene WLAN. Klappt die Verbindung nicht, versucht es das Board alle 30 Sekunden erneut, solange kein Handy im eigenen WLAN ist. Auch im Heim-WLAN ist die Oberfläche ohne Anmeldung erreichbar.
 
 **Die Datei vor dem ersten Flashen per Kabel ausfüllen**, sonst geht das nächste Update wieder nur per Kabel.
 
@@ -133,6 +149,18 @@ Die Plattform ist auf `espressif32` 9.0.0 festgelegt (Arduino-Core 4.0.0).
 
 ## Fehlersuche
 
+Ob das Heim-WLAN verbunden ist und woran es sonst hakt, steht in der Oberfläche unter **Netzwerk**:
+
+| Anzeige | Lösung |
+|---|---|
+| Heim-WLAN nicht eingerichtet | `src/secrets.h` ausfüllen und neu flashen |
+| Heim-WLAN nicht gefunden | Name prüfen. Das WLAN muss mit 2,4 GHz senden, 5 GHz kann der ESP32 nicht. |
+| Anmeldung am Heim-WLAN abgelehnt | Passwort in `src/secrets.h` prüfen |
+| Heim-WLAN verbindet nicht | Empfang prüfen, im Router WPA2 oder WPA2/WPA3 einstellen |
+| Verbunden, aber `atemschutz-alarm.local` geht nicht | Die angezeigte IP-Adresse verwenden, viele Handys lösen den Namen nicht auf |
+
+Beim Flashen:
+
 | Meldung | Lösung |
 |---|---|
 | `PermissionError(13, ..., 31)` | CH340-Treiber prüfen, siehe [Treiberproblem CH340](#treiberproblem-ch340-windows) |
@@ -145,7 +173,8 @@ Die Plattform ist auf `espressif32` 9.0.0 festgelegt (Arduino-Core 4.0.0).
 | Pfad | Inhalt |
 |---|---|
 | `src/config.h` | WLAN-Name, WLAN-Passwort, Pins |
-| `src/main.cpp` | WLAN, Webserver, OTA, Ein- und Ausgänge |
+| `src/main.cpp` | Eigenes WLAN, Webserver, OTA, Ein- und Ausgänge |
+| `src/home_wifi.cpp` | Verbindung zum Heim-WLAN |
 | `lib/alarm/` | Alarmlogik ohne Hardwarezugriff |
-| `web/index.html` | Weboberfläche, wird in die Firmware eingebettet |
+| `web/` | Weboberfläche und Logo, wird in die Firmware eingebettet |
 | `test/` | Tests der Alarmlogik, `pio test -e native` (braucht einen C++-Compiler) |

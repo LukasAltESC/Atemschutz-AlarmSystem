@@ -3,183 +3,279 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#003399">
 <title>Atemschutz-Alarm</title>
 <link rel="icon" href="data:,">
 <style>
+/* Nach den THW-Gestaltungsrichtlinien: Ultramarinblau #003399 als Hausfarbe,
+   gelbes Kästchen mit gestrichelter Linie neben Überschriften, Logo oben rechts
+   auf blauem Streifen, Arial als Ersatz für BundesSans. Rot ist keine Hausfarbe
+   und bleibt dem Alarm vorbehalten. */
 :root {
-  --bg: #0b1020; --card: #151c31; --field: #202a45; --line: #2c3757;
-  --text: #f1f4fb; --muted: #a5b0ca;
-  --blue: #003399; --accent: #8fb0ff; --accent-bg: #2453c4;
-  --red: #d32638; --red-soft: #451a27; --red-text: #ff9ca6;
-  --amber: #ffc53d; --green: #57d08c;
+  --thw: #003399; --yellow: #ffff00;
+  --bg: #0d1322; --panel: #182035; --line: #35405e; --control: #7884a6;
+  --text: #f2f4f9; --muted: #acb5cb; --head: #fff; --dash: #8fa3dc;
+  --primary: #2a5bd0; --link: #a9c0ff;
+  --red: #c8102e; --red-text: #ff98a3;
   color-scheme: dark;
 }
 [data-theme=light] {
-  --bg: #eef1f7; --card: #fff; --field: #e6ebf5; --line: #cbd3e4;
-  --text: #111a30; --muted: #55607a;
-  --accent: #003399; --accent-bg: #003399;
-  --red: #c41e30; --red-soft: #fde6e8; --red-text: #a01424;
-  --amber: #8a5a00; --green: #14753f;
+  --bg: #fff; --panel: #f0f1f3; --line: #cdd0d6; --control: #6b7180;
+  --text: #16181d; --muted: #555b67; --head: #003399; --dash: #003399;
+  --primary: #003399; --link: #003399;
+  --red: #c8102e; --red-text: #b00d27;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent;
+  font: 16px/1.4 "BundesSans", "BundesSans Web", Arial, Helvetica, sans-serif;
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; touch-action: manipulation; }
-button:active { filter: brightness(1.15); }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-header {
-  background: var(--blue); color: #fff;
-  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
-}
-.bar, main { max-width: 560px; margin: 0 auto; }
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.org { font-size: 14px; opacity: .9; }
-h1 { font-size: 20px; line-height: 1.2; margin: 0; }
-.theme { background: rgba(255,255,255,.16); color: #fff; border-radius: 10px; min-height: 44px; padding: 0 14px; }
-main { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: grid; gap: 16px; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-h2 { font-size: 17px; margin: 0 0 12px; }
-.offline { background: var(--red); color: #fff; border-radius: 12px; padding: 12px 16px; font-weight: 600; }
-.stale section { opacity: .45; }
+button, input, select { font: inherit; color: inherit; border-radius: 0; }
+button { cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+svg { width: 22px; height: 22px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+.wrap { max-width: 600px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 
-.status { font-size: 26px; font-weight: 700; line-height: 1.2; margin-bottom: 14px; }
-#alarm.active { background: var(--red-soft); border-color: var(--red); }
-#alarm.active .status { color: var(--red-text); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.big { min-height: 64px; border-radius: 12px; font-weight: 700; font-size: 17px; padding: 8px 12px; }
-.red { background: var(--red); color: #fff; }
-.blue { background: var(--accent-bg); color: #fff; }
-.plain { background: var(--field); border: 1px solid var(--line); }
+/* Kopf */
+header { background: var(--thw); color: #fff; padding-top: env(safe-area-inset-top); }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 18px; padding-bottom: 18px; }
+h1 { font-size: 21px; line-height: 1.2; margin: 0; }
+header img { display: block; width: 170px; height: auto; flex: none; }
+.meta { border-bottom: 1px solid var(--line); }
+.meta .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+.link { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+.link::before { content: ""; width: 10px; height: 10px; background: var(--primary); }
+.link.lost { color: var(--red-text); font-weight: bold; }
+.link.lost::before { background: var(--red); }
 
-.channel { display: flex; align-items: center; gap: 12px; padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
-.channel .info { flex: 1; min-width: 0; }
-.name { font-weight: 600; }
-.detail { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
-.detail.on { color: var(--red-text); font-weight: 600; }
-.detail.wait { color: var(--amber); }
-.small { min-height: 44px; border-radius: 10px; padding: 0 12px; font-size: 15px; }
+/* Umschalter hell/dunkel */
+.theme { position: relative; display: grid; grid-template-columns: 40px 40px; height: 36px; border: 1px solid var(--control); }
+.theme::before { content: ""; position: absolute; inset: -6px 0; }
+.theme::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40px; background: var(--primary); transition: transform .18s ease-out; }
+[data-theme=dark] .theme::after { transform: translateX(40px); }
+.theme span { position: relative; z-index: 1; display: grid; place-items: center; color: var(--muted); }
+.theme svg { width: 18px; height: 18px; }
+[data-theme=light] .theme span:first-child, [data-theme=dark] .theme span:last-child { color: #fff; }
 
-.switch { position: relative; width: 60px; height: 34px; border-radius: 17px; background: var(--field); border: 1px solid var(--muted); flex: none; }
-.switch::before { content: ""; position: absolute; inset: -8px; }
-.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+/* Abschnitte */
+section { padding-top: 32px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+h2 { position: relative; font-size: 22px; line-height: 1.2; margin: 0; color: var(--head); padding: 6px 0 0 30px; }
+h2::before { content: ""; position: absolute; left: 0; bottom: 2px; width: 14px; height: 25px; background: var(--yellow); }
+h2::after { content: ""; position: absolute; left: 14px; bottom: 2px; height: 41px; border-left: 1px dashed var(--dash); }
+[data-theme=light] h2::before { box-shadow: inset 0 0 0 1px #e3e300; }
+.lead { color: var(--muted); margin: 0 0 14px; }
+
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 8px 16px; font-weight: bold; text-align: center; }
+.btn.red { background: var(--red); color: #fff; }
+.btn.blue { background: var(--primary); color: #fff; }
+.btn.line { border: 1px solid var(--control); }
+.btn:active:not(:disabled), .icon:active { filter: brightness(1.2); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tall { min-height: 68px; font-size: 17px; }
+
+/* Alarm */
+.status { background: var(--panel); padding: 18px 16px; margin-bottom: 12px; }
+.status strong { display: block; font-size: 28px; line-height: 1.15; }
+.status span { color: var(--muted); }
+.status.active { background: var(--red); color: #fff; }
+.status.active span { color: #fff; }
+.status.locked { background: var(--yellow); color: #000; display: flex; align-items: center; gap: 14px; }
+.status.locked span { color: #000; }
+.status > svg { display: none; width: 40px; height: 40px; flex: none; }
+.status.locked > svg { display: block; }
+.rows { margin: 16px 0 0; border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 68px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row .text { flex: 1; min-width: 0; }
+.row .ico { color: var(--muted); flex: none; }
+.row .ico.on { color: var(--red-text); }
+.name { font-weight: bold; }
+.sub { display: block; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.sub.on { color: var(--red-text); font-weight: bold; }
+.mini { min-height: 44px; padding: 0 12px; font-size: 15px; border: 1px solid var(--control); font-weight: bold; }
+
+.switch { position: relative; width: 60px; height: 32px; border: 1px solid var(--control); flex: none; transition: background .15s; }
+.switch::before { content: ""; position: absolute; inset: -9px -4px; }
+.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 24px; background: var(--control); transition: transform .15s ease-out; }
 .switch[aria-checked=true] { background: var(--red); border-color: var(--red); }
+.switch.cfg[aria-checked=true] { background: var(--primary); border-color: var(--primary); }
 .switch[aria-checked=true]::after { transform: translateX(26px); background: #fff; }
-.switch.cfg[aria-checked=true] { background: var(--accent-bg); border-color: var(--accent-bg); }
 
-#notice { border: 2px solid var(--amber); }
-#notice h2 { font-size: 22px; margin-bottom: 4px; }
-#notice p { margin: 0 0 14px; color: var(--muted); }
-#notice .pair button { min-height: 56px; border-radius: 12px; font-weight: 600; }
+/* Knopfmeldung: Gelb hebt hervor, wie das Warnschutzgelb der Einsatzkleidung */
+#notice { background: var(--yellow); color: #000; padding: 16px; margin-top: 20px; }
+#notice h3 { font-size: 24px; line-height: 1.2; margin: 0 0 4px; }
+#notice p { margin: 0 0 14px; }
+#notice .btn.blue { background: var(--thw); }
+#notice .btn.line { border-color: #000; }
+#notice :focus-visible { outline-color: var(--thw); }
 
-.seg { display: flex; background: var(--field); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 14px; }
-.seg button { flex: 1; min-height: 44px; border-radius: 9px; background: none; padding: 4px; font-size: 15px; }
-.seg button[aria-pressed=true] { background: var(--accent-bg); color: #fff; font-weight: 600; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-bottom: 8px; }
-.row > span:first-child, .row > label { flex: 1; }
-.dur { display: flex; gap: 6px; }
-input[type=number] { width: 76px; text-align: right; }
-input[type=number], select { height: 46px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
+/* Timer */
+.timer { padding: 12px 0; }
+.timer .text { padding-right: 4px; }
+.icon { width: 48px; height: 48px; display: grid; place-items: center; flex: none; border: 1px solid var(--control); }
+.icon.go { background: var(--primary); border-color: var(--primary); color: #fff; }
+.icon.stop { background: var(--red); border-color: var(--red); color: #fff; }
+.icon:disabled { background: none; border-color: var(--control); color: var(--muted); }
+.switch:disabled { opacity: .45; }
+.icon.del { border-color: transparent; color: var(--muted); margin: 0 -10px 0 -10px; }
+.empty { background: var(--panel); padding: 16px; color: var(--muted); margin: 0; }
+.fillsvg { fill: currentColor; stroke: none; }
+
+dialog { border: 0; padding: 0; width: 100%; max-width: 600px; margin: auto auto 0; background: var(--bg); color: var(--text); max-height: 94vh; max-height: 94dvh; overflow: auto; }
+dialog::backdrop { background: rgba(4, 8, 20, .72); }
+dialog form { padding: 24px 16px calc(20px + env(safe-area-inset-bottom)); border-top: 6px solid var(--thw); }
+@media (min-width: 640px) { dialog { margin: auto; } }
+fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+legend { padding: 0; margin-bottom: 6px; font-weight: bold; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--control); }
+.seg button { min-height: 46px; padding: 4px; font-size: 15px; }
+.seg button + button { border-left: 1px solid var(--control); }
+.seg button[aria-pressed=true] { background: var(--primary); color: #fff; font-weight: bold; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+.field label { flex: 1; }
+.dur { display: flex; }
+.dur select { border-left: 0; }
+input[type=number] { width: 84px; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+input::-webkit-inner-spin-button { display: none; }
+input[type=number], select { height: 46px; background: var(--panel); border: 1px solid var(--control); padding: 0 10px; }
 .wide { width: 100%; }
-.summary { color: var(--muted); margin: 8px 0 14px; }
-.error { color: var(--red-text); font-weight: 600; margin: 8px 0 0; }
-.press { font-weight: 600; }
-.press.down { color: var(--amber); }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.summary { background: var(--panel); padding: 12px; margin: 12px 0 16px; }
+.dlghead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+
+#toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 568px; margin: 0 auto; background: var(--red); color: #fff; padding: 14px 16px; font-weight: bold; z-index: 5; }
+.stale main { opacity: .5; }
+footer { padding: 36px 0 calc(32px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 14px; }
+@media (max-width: 350px) { header img { width: 145px; } h1 { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
 </style>
 </head>
-<body>
+<body class="stale">
 <header>
-  <div class="bar">
-    <!-- Hier kommt das Logo hin -->
-    <div>
-      <div class="org">THW Donaueschingen</div>
-      <h1>Atemschutz-Alarm</h1>
-    </div>
-    <button class="theme" id="theme" type="button">Hell</button>
+  <div class="wrap">
+    <h1>Atemschutz-<br>Alarm</h1>
+    <img src="/logo.png" width="510" height="154" alt="Technisches Hilfswerk, Ortsverband Donaueschingen">
   </div>
 </header>
+<div class="meta">
+  <div class="wrap">
+    <div class="link" id="link" role="status">Verbinde …</div>
+    <button class="theme" id="theme" type="button" role="switch" aria-label="Dunkle Darstellung">
+      <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></span>
+      <span><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z" stroke-linejoin="round"/></svg></span>
+    </button>
+  </div>
+</div>
 
-<main id="main" class="stale">
-  <div class="offline" id="offline" role="alert" hidden>Keine Verbindung zum Gerät. Die Anzeige ist nicht aktuell.</div>
-
-  <section id="notice" role="alert" hidden>
-    <h2>Knopf gedrückt</h2>
+<main class="wrap">
+  <div id="notice" role="alert" hidden>
+    <h3>Knopf gedrückt</h3>
     <p id="noticeAgo"></p>
-    <div class="pair">
-      <button class="blue" data-do="all-off" type="button">Alarm aus</button>
-      <button class="plain" data-do="sound-off" type="button">Nur Sirene aus</button>
-      <button class="plain" data-do="sound-pause" type="button">Sirene 1 min stumm</button>
-      <button class="plain" data-do="ack" type="button">Nichts tun</button>
+    <div class="two">
+      <button class="btn blue" data-do="all-off" type="button">Alarm aus</button>
+      <button class="btn line" data-do="sound-off" type="button">Nur Sirene aus</button>
+      <button class="btn line" data-do="sound-pause" type="button">Sirene 1 min stumm</button>
+      <button class="btn line" data-do="ack" type="button">Weiterlaufen lassen</button>
     </div>
-  </section>
+  </div>
 
-  <section id="alarm">
-    <div class="status" id="status" aria-live="polite">Verbinde …</div>
-    <div class="pair">
-      <button class="big red" data-do="all-on" type="button">Alarm auslösen</button>
-      <button class="big plain" data-do="all-off" type="button">Alles aus</button>
+  <section>
+    <div class="head"><h2>Alarm</h2></div>
+    <div class="status" id="alarm" aria-live="polite">
+      <svg viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2"/></svg>
+      <div><strong id="status">–</strong><span id="statusSub">Warte auf das Gerät</span></div>
     </div>
-    <div class="channel">
-      <div class="info"><div class="name">Blitz</div><div class="detail" id="detail0">–</div></div>
-      <button class="small plain" id="resume0" type="button" hidden>Fortsetzen</button>
-      <button class="switch" id="switch0" type="button" role="switch" aria-checked="false" aria-label="Blitz"></button>
+    <div class="two" id="main">
+      <button class="btn red tall" data-do="all-on" type="button">Alarm auslösen</button>
+      <button class="btn line tall" data-do="all-off" type="button">Alles aus</button>
     </div>
-    <div class="channel">
-      <div class="info"><div class="name">Sirene</div><div class="detail" id="detail1">–</div></div>
-      <button class="small plain" id="resume1" type="button" hidden>Fortsetzen</button>
-      <button class="switch" id="switch1" type="button" role="switch" aria-checked="false" aria-label="Sirene"></button>
+    <div class="rows">
+      <div class="row">
+        <span class="ico" id="ico0"><svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z" stroke-linejoin="round"/></svg></span>
+        <div class="text"><span class="name">Blitz</span><span class="sub" id="detail0">–</span></div>
+        <button class="mini" id="resume0" type="button" hidden>Fortsetzen</button>
+        <button class="switch" id="switch0" type="button" role="switch" aria-checked="false" aria-label="Blitz"></button>
+      </div>
+      <div class="row">
+        <span class="ico" id="ico1"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9zM17.500 9a4 4 0 0 1 0 6M20 6a8.500 8.500 0 0 1 0 12" stroke-linejoin="round"/></svg></span>
+        <div class="text"><span class="name">Sirene</span><span class="sub" id="detail1">–</span></div>
+        <button class="mini" id="resume1" type="button" hidden>Fortsetzen</button>
+        <button class="switch" id="switch1" type="button" role="switch" aria-checked="false" aria-label="Sirene"></button>
+      </div>
     </div>
   </section>
 
   <section>
-    <h2>Timer</h2>
-    <div class="seg" id="kind">
-      <button type="button" data-v="interval">Intervall</button>
-      <button type="button" data-v="for">Noch … an</button>
-      <button type="button" data-v="in">In … an</button>
-    </div>
-    <div class="seg" id="target">
-      <button type="button" data-v="all">Beides</button>
-      <button type="button" data-v="blitz">Blitz</button>
-      <button type="button" data-v="sirene">Sirene</button>
-    </div>
-    <div class="row" data-for="in"><label for="delay">Start in</label><span class="dur" id="delayBox"></span></div>
-    <div class="row" data-for="interval for"><label for="on">An für</label><span class="dur" id="onBox"></span></div>
-    <div class="row" data-for="interval"><label for="off">Aus für</label><span class="dur" id="offBox"></span></div>
-    <div class="row" data-for="interval"><label for="cycles">Durchgänge (0 = endlos)</label><input type="number" id="cycles" inputmode="numeric" min="0" max="999" value="0"></div>
-    <p class="summary" id="summary"></p>
-    <button class="big blue wide" id="start" type="button">Timer starten</button>
-    <p class="error" id="error" role="alert" hidden></p>
+    <div class="head"><h2>Timer</h2><button class="mini" id="add" type="button">Neuer Timer</button></div>
+    <p class="empty" id="noTimers">Noch keine Timer. Du kannst mehrere anlegen und gleichzeitig laufen lassen.</p>
+    <div class="rows" id="timers" hidden></div>
   </section>
 
   <section>
-    <h2>Roter Knopf</h2>
-    <div class="row"><span>Zustand</span><span class="press" id="press">–</span></div>
-    <div class="row"><span>Letzter Druck</span><span class="detail" id="last">–</span></div>
-    <div class="row">
-      <span><span class="name">Knopf löst Funktion aus</span><br><span class="detail" id="enabledHint"></span></span>
-      <button class="switch cfg" id="enabled" type="button" role="switch" aria-checked="false" aria-label="Knopf löst Funktion aus"></button>
-    </div>
-    <div id="actionBox">
-      <label class="name" for="action">Funktion</label>
-      <select id="action" class="wide" style="margin:6px 0 12px">
-        <option value="0">Alarm ganz aus</option>
-        <option value="1">Nur Sirene aus</option>
-        <option value="2">Nur Blitz aus</option>
-        <option value="3">Sirene pausieren</option>
-        <option value="4">Blitz und Sirene pausieren</option>
-        <option value="5">Alarm auslösen</option>
-      </select>
-      <div class="row" id="pauseRow"><label for="pause">Pause</label><span class="dur" id="pauseBox"></span></div>
+    <div class="head"><h2>Schalter und Knopf</h2></div>
+    <div class="rows">
+      <div class="row"><div class="text"><span class="name">Schlüsselschalter</span><span class="sub" id="lock">–</span></div></div>
+      <div class="row"><div class="text"><span class="name">Roter Knopf</span><span class="sub"><span id="press">–</span>, <span id="last">–</span></span></div></div>
+      <div class="row">
+        <div class="text"><span class="name">Knopf löst Funktion aus</span><span class="sub" id="enabledHint"></span></div>
+        <button class="switch cfg" id="enabled" type="button" role="switch" aria-checked="false" aria-label="Knopf löst Funktion aus"></button>
+      </div>
+      <div id="actionBox" class="row" style="display:block">
+        <label class="name" for="action">Funktion</label>
+        <select id="action" class="wide" style="margin-top:6px">
+          <option value="0">Alarm ganz aus</option>
+          <option value="1">Nur Sirene aus</option>
+          <option value="2">Nur Blitz aus</option>
+          <option value="3">Sirene pausieren</option>
+          <option value="4">Blitz und Sirene pausieren</option>
+          <option value="5">Alarm auslösen</option>
+        </select>
+        <div class="field" id="pauseRow" style="margin-top:8px"><label for="pause">Dauer der Pause</label><span class="dur" id="pauseBox"></span></div>
+      </div>
     </div>
   </section>
+
+  <section>
+    <div class="head"><h2>Netzwerk</h2></div>
+    <div class="rows">
+      <div class="row">
+        <div class="text"><span class="name" id="homeState">Heim-WLAN</span><span class="sub" id="homeHint"></span></div>
+        <button class="mini" id="homeRetry" type="button" hidden>Neu suchen</button>
+      </div>
+    </div>
+  </section>
+  <footer>Für Übungen. Ersetzt keine Warngeräte und keine Atemschutzüberwachung.</footer>
 </main>
+
+<dialog id="dialog" aria-labelledby="dlgTitle">
+  <form method="dialog" id="form">
+    <div class="dlghead"><h2 id="dlgTitle">Neuer Timer</h2>
+      <button class="icon del" id="close" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+    <fieldset><legend>Ablauf</legend>
+      <div class="seg" id="kind">
+        <button type="button" data-v="interval">Intervall</button>
+        <button type="button" data-v="for">Einmal für …</button>
+        <button type="button" data-v="in">Dauerhaft</button>
+      </div></fieldset>
+    <fieldset><legend>Schaltet</legend>
+      <div class="seg" id="target">
+        <button type="button" data-v="all">Beides</button>
+        <button type="button" data-v="blitz">Blitz</button>
+        <button type="button" data-v="sirene">Sirene</button>
+      </div></fieldset>
+    <div class="field"><label for="delay">Start in (0 = sofort)</label><span class="dur" id="delayBox"></span></div>
+    <div class="field" data-for="interval for"><label for="on">An für</label><span class="dur" id="onBox"></span></div>
+    <div class="field" data-for="interval"><label for="off">Aus für</label><span class="dur" id="offBox"></span></div>
+    <div class="field" data-for="interval"><label for="cycles">Durchgänge (0 = endlos)</label><input type="number" id="cycles" inputmode="numeric" min="0" max="999" value="0"></div>
+    <p class="summary" id="summary"></p>
+    <button class="btn blue wide" id="saveStart" type="button">Speichern und starten</button>
+    <button class="btn line wide" id="save" type="button" style="margin-top:10px">Nur speichern</button>
+  </form>
+</dialog>
+<div id="toast" role="alert" hidden></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -188,12 +284,12 @@ const MAX = 86400;
 // --- Darstellung ---
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  $('theme').textContent = t === 'dark' ? 'Hell' : 'Dunkel';
+  $('theme').setAttribute('aria-checked', t === 'dark');
   try { localStorage.setItem('theme', t); } catch (e) {}
 }
-let saved = null;
-try { saved = localStorage.getItem('theme'); } catch (e) {}
-setTheme(saved === 'light' ? 'light' : 'dark');
+let storedTheme = null;
+try { storedTheme = localStorage.getItem('theme'); } catch (e) {}
+setTheme(storedTheme === 'light' ? 'light' : 'dark');
 $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 
 function clock(ms) {
@@ -202,35 +298,33 @@ function clock(ms) {
   return h ? h + ':' + String(mm).padStart(2, '0') + ':' + ss : mm + ':' + ss;
 }
 function words(s) {
-  const m = Math.floor(s / 60), r = s % 60;
-  return [m ? m + ' min' : '', r || !m ? r + ' s' : ''].filter(Boolean).join(' ');
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  return [h && h + ' h', m && m + ' min', (r || !s) && r + ' s'].filter(Boolean).join(' ');
 }
 function ago(ms) {
-  if (ms < 0) return 'noch keiner';
   const s = Math.floor(ms / 1000);
-  if (s < 3600) return 'vor ' + words(s);
-  return 'vor ' + Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min';
+  return s < 3 ? 'gerade eben' : 'vor ' + words(s < 3600 ? s : s - s % 60);
 }
 
 // --- Dauer-Eingaben ---
-function duration(id, seconds) {
+function duration(id, value) {
   $(id + 'Box').innerHTML = `<input type="number" id="${id}" inputmode="decimal" min="0" step="any">` +
     `<select id="${id}Unit" aria-label="Einheit"><option value="1">s</option><option value="60">min</option></select>`;
-  setDuration(id, seconds);
+  setDuration(id, value);
 }
-function setDuration(id, seconds) {
-  const unit = seconds % 60 ? 1 : 60;
-  $(id).value = seconds / unit;
+function setDuration(id, value) {
+  const unit = value % 60 ? 1 : 60;
+  $(id).value = value / unit;
   $(id + 'Unit').value = unit;
 }
-const seconds = id => {
-  const v = Number($(id).value) * Number($(id + 'Unit').value);
-  return $(id).value !== '' && Number.isInteger(v) && v >= 1 && v <= MAX ? v : null;
-};
-duration('delay', 120); duration('on', 60); duration('off', 60); duration('pause', 60);
+function seconds(id, min = 1) {
+  const v = Math.round(Number($(id).value) * Number($(id + 'Unit').value) * 1000) / 1000;
+  return $(id).value !== '' && Number.isInteger(v) && v >= min && v <= MAX ? v : null;
+}
+duration('delay', 0); duration('on', 60); duration('off', 60); duration('pause', 60);
 
 // --- Verbindung ---
-let seq = 0, shown = 0, lastOk = Date.now(), configBusy = false;
+let seq = 0, shown = 0, lastOk = Date.now(), configBusy = false, toastTimer;
 async function call(path, params) {
   const my = ++seq;
   const ctl = new AbortController();
@@ -254,19 +348,24 @@ async function call(path, params) {
 }
 function showConnection() {
   const lost = Date.now() - lastOk > 3500;
-  $('offline').hidden = !lost;
-  if (lost || shown) $('main').classList.toggle('stale', lost);
-  if (lost) { $('status').textContent = 'Zustand unbekannt'; $('alarm').classList.remove('active'); }
+  if (!shown && !lost) return;
+  $('link').className = 'link' + (lost ? ' lost' : '');
+  const text = lost ? 'Keine Verbindung' : 'Verbunden';
+  if ($('link').textContent !== text) $('link').textContent = text;
+  document.body.classList.toggle('stale', lost);
+  if (lost) {
+    $('status').textContent = 'Zustand unbekannt';
+    $('statusSub').textContent = 'WLAN prüfen, die Anzeige ist nicht aktuell';
+    $('alarm').classList.remove('active', 'locked');
+  }
 }
 async function send(path, params) {
-  $('error').hidden = true;
   const ok = await call(path, params);
+  clearTimeout(toastTimer);
+  $('toast').hidden = ok;
   if (!ok) {
-    $('error').textContent = 'Befehl nicht bestätigt. Bitte Zustand prüfen und erneut versuchen.';
-    $('error').hidden = false;
-    $('offline').textContent = 'Letzter Befehl nicht bestätigt. Bitte Zustand prüfen.';
-    $('offline').hidden = false;
-    setTimeout(() => { $('offline').textContent = 'Keine Verbindung zum Gerät. Die Anzeige ist nicht aktuell.'; showConnection(); }, 4000);
+    $('toast').textContent = 'Befehl nicht bestätigt. Bitte Zustand prüfen.';
+    toastTimer = setTimeout(() => $('toast').hidden = true, 5000);
   }
   return ok;
 }
@@ -276,50 +375,128 @@ async function poll() {
 }
 
 // --- Anzeige ---
-let channels = [];
-function describe(c) {
-  if (c.phase === 'off') return ['Aus', ''];
-  const round = c.timer && c.cycles !== 1 && c.cycle
-    ? ' · Durchgang ' + c.cycle + (c.cycles ? ' von ' + c.cycles : '') : '';
-  if (c.phase === 'waiting') return ['Startet in ' + clock(c.remaining), 'wait'];
-  if (c.muted) return ['Pausiert, noch ' + clock(c.muted), 'wait'];
-  if (c.phase === 'pause') return ['Pause, weiter in ' + clock(c.remaining) + round, 'wait'];
-  return [(c.remaining < 0 ? 'An' : 'An, noch ' + clock(c.remaining)) + round, 'on'];
+let channels = [], locked = false;
+const setText = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+const WHO = { 1: 'Blitz', 2: 'Sirene', 3: 'Blitz und Sirene' };
+const HOME = {
+  disabled: ['Heim-WLAN nicht eingerichtet', 'Name und Passwort stehen in src/secrets.h'],
+  searching: ['Heim-WLAN wird gesucht', 'Die Verbindung kann kurz abreißen'],
+  not_found: ['Heim-WLAN nicht gefunden', 'Name prüfen. Es muss mit 2,4 GHz senden.'],
+  connecting: ['Heim-WLAN wird verbunden', 'Das dauert bis zu 20 Sekunden'],
+  wrong_password: ['Anmeldung am Heim-WLAN abgelehnt', 'Passwort in src/secrets.h prüfen'],
+  failed: ['Heim-WLAN verbindet nicht', 'Empfang und Verschlüsselung prüfen (WPA2 oder WPA3)'],
+};
+
+function describeTimer(t) {
+  const start = t.delay ? 'in ' + words(t.delay) + ', ' : '';
+  if (!t.on) return t.delay ? 'nach ' + words(t.delay) + ' dauerhaft an' : 'dauerhaft an';
+  if (t.cycles === 1) return start + 'einmal ' + words(t.on) + ' an';
+  return start + words(t.on) + ' an, ' + words(t.off) + ' aus, ' + (t.cycles ? t.cycles + '-mal' : 'endlos');
 }
+function timerState(t) {
+  const round = t.cycles !== 1 && t.on && t.cycle ? ' · Durchgang ' + t.cycle + (t.cycles ? ' von ' + t.cycles : '') : '';
+  return {
+    off: 'Gestoppt',
+    waiting: 'Startet in ' + clock(t.remaining),
+    on: (t.remaining < 0 ? 'An' : 'An, noch ' + clock(t.remaining)) + round,
+    pause: 'Aus, weiter in ' + clock(t.remaining) + round,
+  }[t.phase];
+}
+const PLAY = '<svg class="fillsvg" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
+const STOP = '<svg class="fillsvg" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>';
+const TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/></svg>';
+
+function renderTimers(list, max) {
+  const box = $('timers');
+  $('noTimers').hidden = list.length > 0;
+  box.hidden = !list.length;
+  $('add').disabled = list.length >= max;
+  // Zeilen bleiben bestehen, damit ein Tippen nicht durch das Neuzeichnen verloren geht.
+  const ids = new Set(list.map(t => String(t.id)));
+  [...box.children].forEach(el => ids.has(el.dataset.id) || el.remove());
+  for (const t of list) {
+    let el = box.querySelector(`[data-id="${t.id}"]`);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'row timer';
+      el.dataset.id = t.id;
+      el.innerHTML = `<div class="text"><span class="name"></span><span class="sub"></span><span class="sub"></span></div>` +
+        `<button class="icon del" type="button" aria-label="Timer löschen">${TRASH}</button><button class="icon" type="button"></button>`;
+      const [del, toggle] = el.querySelectorAll('button');
+      del.onclick = () => send('timer-delete', { id: t.id });
+      toggle.onclick = () => send(toggle.dataset.run ? 'timer-stop' : 'timer-start', { id: t.id });
+      box.append(el);
+    }
+    const [name, plan, state] = el.querySelectorAll('.text span');
+    const toggle = el.lastElementChild, run = t.running ? '1' : '';
+    name.textContent = WHO[t.running || t.channels];
+    plan.textContent = describeTimer(t);
+    state.textContent = timerState(t);
+    state.className = 'sub' + (t.phase === 'on' ? ' on' : '');
+    // Löschen geht nur bei gestoppten Timern, das ersetzt eine Rückfrage.
+    toggle.previousElementSibling.hidden = !!run;
+    toggle.disabled = locked && !run;
+    if (toggle.dataset.run !== run) {
+      toggle.dataset.run = run;
+      toggle.className = 'icon ' + (run ? 'stop' : 'go');
+      toggle.innerHTML = run ? STOP : PLAY;
+      toggle.setAttribute('aria-label', run ? 'Timer stoppen' : 'Timer starten');
+    }
+  }
+}
+
 function render(s) {
   channels = s.channels;
+  locked = s.locked;
   const [b, h] = channels;
+  const waiting = s.timers.filter(t => t.phase === 'waiting');
   channels.forEach((c, i) => {
-    const [text, cls] = describe(c);
-    $('detail' + i).textContent = text;
-    $('detail' + i).className = 'detail ' + cls;
-    $('switch' + i).setAttribute('aria-checked', c.phase !== 'off');
+    const text = c.muted ? 'Pausiert, noch ' + clock(c.muted)
+      : c.out ? (c.manual ? 'An' : 'An durch Timer')
+      : c.begun ? 'Timer in Pause' : 'Aus';
+    setText('detail' + i, text);
+    $('detail' + i).className = 'sub' + (c.out ? ' on' : '');
+    $('ico' + i).className = 'ico' + (c.out ? ' on' : '');
+    $('switch' + i).setAttribute('aria-checked', c.begun);
+    $('switch' + i).disabled = locked;
     $('resume' + i).hidden = !c.muted;
   });
   $('alarm').classList.toggle('active', b.out || h.out);
-  const text = b.out && h.out ? 'Alarm läuft' : b.out ? 'Nur Blitz an' : h.out ? 'Nur Sirene an'
-    : b.phase === 'off' && h.phase === 'off' ? 'Alarm aus'
-    : channels.some(c => c.muted || c.phase === 'pause') ? 'Alarm in Pause' : 'Alarm geplant';
-  if ($('status').textContent !== text) $('status').textContent = text;
+  $('alarm').classList.toggle('locked', locked);
+  document.querySelector('#main .red').disabled = locked;
+  setText('lock', locked ? 'Gesperrt, es kann kein Alarm ausgelöst werden' : 'Freigegeben');
+  const begun = b.begun || h.begun;
+  setText('status', locked ? 'Alarm gesperrt' : b.out && h.out ? 'Alarm läuft' : b.out ? 'Nur Blitz an' : h.out ? 'Nur Sirene an'
+    : begun ? 'Alarm in Pause' : waiting.length ? 'Alarm geplant' : 'Alarm aus');
+  const running = s.timers.filter(t => t.running).length;
+  setText('statusSub', locked ? 'Am Schlüsselschalter freigeben, um Alarme auszulösen' : waiting.length && !begun ? 'Start in ' + clock(Math.min(...waiting.map(t => t.remaining)))
+    : running ? running + (running === 1 ? ' Timer läuft' : ' Timer laufen')
+    : b.out || h.out ? 'Von Hand eingeschaltet' : begun ? 'Pausiert' : 'Bereit');
+  renderTimers(s.timers, s.maxTimers);
+  showTimer();
 
   const k = s.button;
   if (k.pending && $('notice').hidden && navigator.vibrate) navigator.vibrate([200, 100, 200]);
   $('notice').hidden = !k.pending;
-  $('noticeAgo').textContent = ago(k.lastAgo) + ', es wurde nichts geschaltet. Was soll passieren?';
-  $('press').textContent = k.pressed ? 'Gedrückt' : 'Nicht gedrückt';
-  $('press').classList.toggle('down', k.pressed);
-  $('last').textContent = ago(k.lastAgo);
-
+  $('noticeAgo').textContent = ago(k.lastAgo).replace(/^./, c => c.toUpperCase()) + '. Es wurde nichts geschaltet.';
+  setText('press', k.pressed ? 'Gedrückt' : 'Nicht gedrückt');
+  setText('last', k.presses ? 'zuletzt ' + ago(k.lastAgo) : 'seit dem Einschalten noch nie');
   if (!configBusy) {
     $('enabled').setAttribute('aria-checked', k.enabled);
     if (document.activeElement !== $('action')) $('action').value = k.action;
     if (![$('pause'), $('pauseUnit')].includes(document.activeElement) && seconds('pause') !== k.pauseS) setDuration('pause', k.pauseS);
     showConfig();
   }
+
+  const home = s.home.state === 'connected'
+    ? ['Mit Heim-WLAN verbunden', 'Dort erreichbar unter http://' + s.home.ip + '/'] : HOME[s.home.state];
+  setText('homeState', home[0]);
+  setText('homeHint', home[1]);
+  $('homeRetry').hidden = !['not_found', 'wrong_password', 'failed'].includes(s.home.state);
 }
 function showConfig() {
   const on = $('enabled').getAttribute('aria-checked') === 'true';
-  $('enabledHint').textContent = on ? 'Wirkt sofort beim Drücken' : 'Druck wird nur hier gemeldet';
+  setText('enabledHint', on ? 'Wirkt sofort beim Drücken' : 'Ein Druck wird nur hier gemeldet');
   $('actionBox').hidden = !on;
   $('pauseRow').hidden = !['3', '4'].includes($('action').value);
 }
@@ -337,9 +514,10 @@ document.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => {
   if (ok && b.closest('#notice') && b.dataset.do !== 'ack') send('ack', {});
 });
 ['blitz', 'sirene'].forEach((ch, i) => {
-  $('switch' + i).onclick = () => send('set', { ch, on: channels[i] && channels[i].phase !== 'off' ? 0 : 1 });
+  $('switch' + i).onclick = () => send('set', { ch, on: channels[i] && channels[i].begun ? 0 : 1 });
   $('resume' + i).onclick = () => send('pause', { ch, seconds: 0 });
 });
+$('homeRetry').onclick = () => send('home-retry', {});
 
 async function saveConfig() {
   showConfig();
@@ -355,11 +533,11 @@ $('enabled').onclick = () => {
 };
 ['action', 'pause', 'pauseUnit'].forEach(id => $(id).onchange = saveConfig);
 
+// --- Neuer Timer ---
 const choice = { kind: 'interval', target: 'all' };
 function timerParams() {
-  const p = { ch: choice.target, delay: 0, on: 0, off: 0, cycles: 1 };
-  if (choice.kind === 'in') p.delay = seconds('delay');
-  else p.on = seconds('on');
+  const p = { ch: choice.target, delay: seconds('delay', 0), on: 0, off: 0, cycles: 1 };
+  if (choice.kind !== 'in') p.on = seconds('on');
   if (choice.kind === 'interval') {
     p.off = seconds('off');
     const n = Number($('cycles').value);
@@ -372,17 +550,26 @@ function showTimer() {
     $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === choice[id]));
   document.querySelectorAll('[data-for]').forEach(r => r.hidden = !r.dataset.for.split(' ').includes(choice.kind));
   const p = timerParams();
-  $('start').disabled = !p;
-  const who = { all: 'Blitz und Sirene', blitz: 'Blitz', sirene: 'Sirene' }[choice.target];
-  $('summary').textContent = !p ? 'Bitte ganze Zahlen eingeben, Zeiten von 1 s bis 24 h, höchstens 999 Durchgänge.'
-    : who + ': ' + (choice.kind === 'in' ? 'in ' + words(p.delay) + ' an, bis du ausschaltest.'
-    : choice.kind === 'for' ? 'ab jetzt ' + words(p.on) + ' an, dann aus.'
-    : words(p.on) + ' an, ' + words(p.off) + ' aus, ' + (p.cycles ? p.cycles + (p.cycles === 1 ? ' Durchgang.' : ' Durchgänge.') : 'endlos.'));
+  $('save').disabled = !p;
+  $('saveStart').disabled = !p || locked;
+  $('summary').textContent = p ? { all: 'Blitz und Sirene', blitz: 'Blitz', sirene: 'Sirene' }[p.ch] + ': ' + describeTimer(p)
+    : 'Bitte Zeiten von 1 s bis 24 h in ganzen Sekunden und höchstens 999 Durchgänge eingeben.';
 }
 for (const id of ['kind', 'target'])
   $(id).querySelectorAll('button').forEach(b => b.onclick = () => { choice[id] = b.dataset.v; showTimer(); });
 ['delay', 'delayUnit', 'on', 'onUnit', 'off', 'offUnit', 'cycles'].forEach(id => $(id).oninput = showTimer);
-$('start').onclick = () => { const p = timerParams(); if (p) send('timer', p); };
+async function saveTimer(start) {
+  const p = timerParams();
+  if (!p) return;
+  $('dialog').close();
+  await send('timer-add', { ...p, start });
+}
+$('add').onclick = () => { showTimer(); $('dialog').showModal(); };
+$('close').onclick = () => $('dialog').close();
+$('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
+$('form').onsubmit = e => { e.preventDefault(); if (!locked) saveTimer(1); };
+$('saveStart').onclick = () => saveTimer(1);
+$('save').onclick = () => saveTimer(0);
 
 showTimer();
 poll();

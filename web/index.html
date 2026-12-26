@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atemschutz-Alarm</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #0b1020; --card: #151c31; --field: #202a45; --line: #2c3757;
+  --text: #f1f4fb; --muted: #a5b0ca;
+  --blue: #003399; --accent: #8fb0ff; --accent-bg: #2453c4;
+  --red: #d32638; --red-soft: #451a27; --red-text: #ff9ca6;
+  --amber: #ffc53d; --green: #57d08c;
+  color-scheme: dark;
+}
+[data-theme=light] {
+  --bg: #eef1f7; --card: #fff; --field: #e6ebf5; --line: #cbd3e4;
+  --text: #111a30; --muted: #55607a;
+  --accent: #003399; --accent-bg: #003399;
+  --red: #c41e30; --red-soft: #fde6e8; --red-text: #a01424;
+  --amber: #8a5a00; --green: #14753f;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; touch-action: manipulation; }
+button:active { filter: brightness(1.15); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+header {
+  background: var(--blue); color: #fff;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+}
+.bar, main { max-width: 560px; margin: 0 auto; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.org { font-size: 14px; opacity: .9; }
+h1 { font-size: 20px; line-height: 1.2; margin: 0; }
+.theme { background: rgba(255,255,255,.16); color: #fff; border-radius: 10px; min-height: 44px; padding: 0 14px; }
+main { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: grid; gap: 16px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.offline { background: var(--red); color: #fff; border-radius: 12px; padding: 12px 16px; font-weight: 600; }
+.stale section { opacity: .45; }
+
+.status { font-size: 26px; font-weight: 700; line-height: 1.2; margin-bottom: 14px; }
+#alarm.active { background: var(--red-soft); border-color: var(--red); }
+#alarm.active .status { color: var(--red-text); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.big { min-height: 64px; border-radius: 12px; font-weight: 700; font-size: 17px; padding: 8px 12px; }
+.red { background: var(--red); color: #fff; }
+.blue { background: var(--accent-bg); color: #fff; }
+.plain { background: var(--field); border: 1px solid var(--line); }
+
+.channel { display: flex; align-items: center; gap: 12px; padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
+.channel .info { flex: 1; min-width: 0; }
+.name { font-weight: 600; }
+.detail { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.detail.on { color: var(--red-text); font-weight: 600; }
+.detail.wait { color: var(--amber); }
+.small { min-height: 44px; border-radius: 10px; padding: 0 12px; font-size: 15px; }
+
+.switch { position: relative; width: 60px; height: 34px; border-radius: 17px; background: var(--field); border: 1px solid var(--muted); flex: none; }
+.switch::before { content: ""; position: absolute; inset: -8px; }
+.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+.switch[aria-checked=true] { background: var(--red); border-color: var(--red); }
+.switch[aria-checked=true]::after { transform: translateX(26px); background: #fff; }
+.switch.cfg[aria-checked=true] { background: var(--accent-bg); border-color: var(--accent-bg); }
+
+#notice { border: 2px solid var(--amber); }
+#notice h2 { font-size: 22px; margin-bottom: 4px; }
+#notice p { margin: 0 0 14px; color: var(--muted); }
+#notice .pair button { min-height: 56px; border-radius: 12px; font-weight: 600; }
+
+.seg { display: flex; background: var(--field); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 14px; }
+.seg button { flex: 1; min-height: 44px; border-radius: 9px; background: none; padding: 4px; font-size: 15px; }
+.seg button[aria-pressed=true] { background: var(--accent-bg); color: #fff; font-weight: 600; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-bottom: 8px; }
+.row > span:first-child, .row > label { flex: 1; }
+.dur { display: flex; gap: 6px; }
+input[type=number] { width: 76px; text-align: right; }
+input[type=number], select { height: 46px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
+.wide { width: 100%; }
+.summary { color: var(--muted); margin: 8px 0 14px; }
+.error { color: var(--red-text); font-weight: 600; margin: 8px 0 0; }
+.press { font-weight: 600; }
+.press.down { color: var(--amber); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <!-- Hier kommt das Logo hin -->
+    <div>
+      <div class="org">THW Donaueschingen</div>
+      <h1>Atemschutz-Alarm</h1>
+    </div>
+    <button class="theme" id="theme" type="button">Hell</button>
+  </div>
+</header>
+
+<main id="main" class="stale">
+  <div class="offline" id="offline" role="alert" hidden>Keine Verbindung zum Gerät. Die Anzeige ist nicht aktuell.</div>
+
+  <section id="notice" role="alert" hidden>
+    <h2>Knopf gedrückt</h2>
+    <p id="noticeAgo"></p>
+    <div class="pair">
+      <button class="blue" data-do="all-off" type="button">Alarm aus</button>
+      <button class="plain" data-do="sound-off" type="button">Nur Sirene aus</button>
+      <button class="plain" data-do="sound-pause" type="button">Sirene 1 min stumm</button>
+      <button class="plain" data-do="ack" type="button">Nichts tun</button>
+    </div>
+  </section>
+
+  <section id="alarm">
+    <div class="status" id="status" aria-live="polite">Verbinde …</div>
+    <div class="pair">
+      <button class="big red" data-do="all-on" type="button">Alarm auslösen</button>
+      <button class="big plain" data-do="all-off" type="button">Alles aus</button>
+    </div>
+    <div class="channel">
+      <div class="info"><div class="name">Blitz</div><div class="detail" id="detail0">–</div></div>
+      <button class="small plain" id="resume0" type="button" hidden>Fortsetzen</button>
+      <button class="switch" id="switch0" type="button" role="switch" aria-checked="false" aria-label="Blitz"></button>
+    </div>
+    <div class="channel">
+      <div class="info"><div class="name">Sirene</div><div class="detail" id="detail1">–</div></div>
+      <button class="small plain" id="resume1" type="button" hidden>Fortsetzen</button>
+      <button class="switch" id="switch1" type="button" role="switch" aria-checked="false" aria-label="Sirene"></button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Timer</h2>
+    <div class="seg" id="kind">
+      <button type="button" data-v="interval">Intervall</button>
+      <button type="button" data-v="for">Noch … an</button>
+      <button type="button" data-v="in">In … an</button>
+    </div>
+    <div class="seg" id="target">
+      <button type="button" data-v="all">Beides</button>
+      <button type="button" data-v="blitz">Blitz</button>
+      <button type="button" data-v="sirene">Sirene</button>
+    </div>
+    <div class="row" data-for="in"><label for="delay">Start in</label><span class="dur" id="delayBox"></span></div>
+    <div class="row" data-for="interval for"><label for="on">An für</label><span class="dur" id="onBox"></span></div>
+    <div class="row" data-for="interval"><label for="off">Aus für</label><span class="dur" id="offBox"></span></div>
+    <div class="row" data-for="interval"><label for="cycles">Durchgänge (0 = endlos)</label><input type="number" id="cycles" inputmode="numeric" min="0" max="999" value="0"></div>
+    <p class="summary" id="summary"></p>
+    <button class="big blue wide" id="start" type="button">Timer starten</button>
+    <p class="error" id="error" role="alert" hidden></p>
+  </section>
+
+  <section>
+    <h2>Roter Knopf</h2>
+    <div class="row"><span>Zustand</span><span class="press" id="press">–</span></div>
+    <div class="row"><span>Letzter Druck</span><span class="detail" id="last">–</span></div>
+    <div class="row">
+      <span><span class="name">Knopf löst Funktion aus</span><br><span class="detail" id="enabledHint"></span></span>
+      <button class="switch cfg" id="enabled" type="button" role="switch" aria-checked="false" aria-label="Knopf löst Funktion aus"></button>
+    </div>
+    <div id="actionBox">
+      <label class="name" for="action">Funktion</label>
+      <select id="action" class="wide" style="margin:6px 0 12px">
+        <option value="0">Alarm ganz aus</option>
+        <option value="1">Nur Sirene aus</option>
+        <option value="2">Nur Blitz aus</option>
+        <option value="3">Sirene pausieren</option>
+        <option value="4">Blitz und Sirene pausieren</option>
+        <option value="5">Alarm auslösen</option>
+      </select>
+      <div class="row" id="pauseRow"><label for="pause">Pause</label><span class="dur" id="pauseBox"></span></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const MAX = 86400;
+
+// --- Darstellung ---
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('theme').textContent = t === 'dark' ? 'Hell' : 'Dunkel';
+  try { localStorage.setItem('theme', t); } catch (e) {}
+}
+let saved = null;
+try { saved = localStorage.getItem('theme'); } catch (e) {}
+setTheme(saved === 'light' ? 'light' : 'dark');
+$('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+function clock(ms) {
+  const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600);
+  const mm = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0');
+  return h ? h + ':' + String(mm).padStart(2, '0') + ':' + ss : mm + ':' + ss;
+}
+function words(s) {
+  const m = Math.floor(s / 60), r = s % 60;
+  return [m ? m + ' min' : '', r || !m ? r + ' s' : ''].filter(Boolean).join(' ');
+}
+function ago(ms) {
+  if (ms < 0) return 'noch keiner';
+  const s = Math.floor(ms / 1000);
+  if (s < 3600) return 'vor ' + words(s);
+  return 'vor ' + Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min';
+}
+
+// --- Dauer-Eingaben ---
+function duration(id, seconds) {
+  $(id + 'Box').innerHTML = `<input type="number" id="${id}" inputmode="decimal" min="0" step="any">` +
+    `<select id="${id}Unit" aria-label="Einheit"><option value="1">s</option><option value="60">min</option></select>`;
+  setDuration(id, seconds);
+}
+function setDuration(id, seconds) {
+  const unit = seconds % 60 ? 1 : 60;
+  $(id).value = seconds / unit;
+  $(id + 'Unit').value = unit;
+}
+const seconds = id => {
+  const v = Number($(id).value) * Number($(id + 'Unit').value);
+  return $(id).value !== '' && Number.isInteger(v) && v >= 1 && v <= MAX ? v : null;
+};
+duration('delay', 120); duration('on', 60); duration('off', 60); duration('pause', 60);
+
+// --- Verbindung ---
+let seq = 0, shown = 0, lastOk = Date.now(), configBusy = false;
+async function call(path, params) {
+  const my = ++seq;
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch('/api/' + path, params
+      ? { method: 'POST', body: new URLSearchParams(params).toString(), signal: ctl.signal }
+      : { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const state = await r.json();
+    lastOk = Date.now();
+    // Ältere Antworten dürfen neuere nicht überschreiben.
+    if (my > shown) { shown = my; render(state); }
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(t);
+    showConnection();
+  }
+}
+function showConnection() {
+  const lost = Date.now() - lastOk > 3500;
+  $('offline').hidden = !lost;
+  if (lost || shown) $('main').classList.toggle('stale', lost);
+  if (lost) { $('status').textContent = 'Zustand unbekannt'; $('alarm').classList.remove('active'); }
+}
+async function send(path, params) {
+  $('error').hidden = true;
+  const ok = await call(path, params);
+  if (!ok) {
+    $('error').textContent = 'Befehl nicht bestätigt. Bitte Zustand prüfen und erneut versuchen.';
+    $('error').hidden = false;
+    $('offline').textContent = 'Letzter Befehl nicht bestätigt. Bitte Zustand prüfen.';
+    $('offline').hidden = false;
+    setTimeout(() => { $('offline').textContent = 'Keine Verbindung zum Gerät. Die Anzeige ist nicht aktuell.'; showConnection(); }, 4000);
+  }
+  return ok;
+}
+async function poll() {
+  await call('state');
+  setTimeout(poll, 700);
+}
+
+// --- Anzeige ---
+let channels = [];
+function describe(c) {
+  if (c.phase === 'off') return ['Aus', ''];
+  const round = c.timer && c.cycles !== 1 && c.cycle
+    ? ' · Durchgang ' + c.cycle + (c.cycles ? ' von ' + c.cycles : '') : '';
+  if (c.phase === 'waiting') return ['Startet in ' + clock(c.remaining), 'wait'];
+  if (c.muted) return ['Pausiert, noch ' + clock(c.muted), 'wait'];
+  if (c.phase === 'pause') return ['Pause, weiter in ' + clock(c.remaining) + round, 'wait'];
+  return [(c.remaining < 0 ? 'An' : 'An, noch ' + clock(c.remaining)) + round, 'on'];
+}
+function render(s) {
+  channels = s.channels;
+  const [b, h] = channels;
+  channels.forEach((c, i) => {
+    const [text, cls] = describe(c);
+    $('detail' + i).textContent = text;
+    $('detail' + i).className = 'detail ' + cls;
+    $('switch' + i).setAttribute('aria-checked', c.phase !== 'off');
+    $('resume' + i).hidden = !c.muted;
+  });
+  $('alarm').classList.toggle('active', b.out || h.out);
+  const text = b.out && h.out ? 'Alarm läuft' : b.out ? 'Nur Blitz an' : h.out ? 'Nur Sirene an'
+    : b.phase === 'off' && h.phase === 'off' ? 'Alarm aus'
+    : channels.some(c => c.muted || c.phase === 'pause') ? 'Alarm in Pause' : 'Alarm geplant';
+  if ($('status').textContent !== text) $('status').textContent = text;
+
+  const k = s.button;
+  if (k.pending && $('notice').hidden && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  $('notice').hidden = !k.pending;
+  $('noticeAgo').textContent = ago(k.lastAgo) + ', es wurde nichts geschaltet. Was soll passieren?';
+  $('press').textContent = k.pressed ? 'Gedrückt' : 'Nicht gedrückt';
+  $('press').classList.toggle('down', k.pressed);
+  $('last').textContent = ago(k.lastAgo);
+
+  if (!configBusy) {
+    $('enabled').setAttribute('aria-checked', k.enabled);
+    if (document.activeElement !== $('action')) $('action').value = k.action;
+    if (![$('pause'), $('pauseUnit')].includes(document.activeElement) && seconds('pause') !== k.pauseS) setDuration('pause', k.pauseS);
+    showConfig();
+  }
+}
+function showConfig() {
+  const on = $('enabled').getAttribute('aria-checked') === 'true';
+  $('enabledHint').textContent = on ? 'Wirkt sofort beim Drücken' : 'Druck wird nur hier gemeldet';
+  $('actionBox').hidden = !on;
+  $('pauseRow').hidden = !['3', '4'].includes($('action').value);
+}
+
+// --- Bedienung ---
+const DO = {
+  'all-on': () => send('set', { ch: 'all', on: 1 }),
+  'all-off': () => send('set', { ch: 'all', on: 0 }),
+  'sound-off': () => send('set', { ch: 'sirene', on: 0 }),
+  'sound-pause': () => send('pause', { ch: 'sirene', seconds: 60 }),
+  'ack': () => send('ack', {}),
+};
+document.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => {
+  const ok = await DO[b.dataset.do]();
+  if (ok && b.closest('#notice') && b.dataset.do !== 'ack') send('ack', {});
+});
+['blitz', 'sirene'].forEach((ch, i) => {
+  $('switch' + i).onclick = () => send('set', { ch, on: channels[i] && channels[i].phase !== 'off' ? 0 : 1 });
+  $('resume' + i).onclick = () => send('pause', { ch, seconds: 0 });
+});
+
+async function saveConfig() {
+  showConfig();
+  const pauseS = seconds('pause');
+  if (pauseS === null) return;
+  configBusy = true;
+  await send('button', { enabled: $('enabled').getAttribute('aria-checked') === 'true' ? 1 : 0, action: $('action').value, pauseS });
+  configBusy = false;
+}
+$('enabled').onclick = () => {
+  $('enabled').setAttribute('aria-checked', $('enabled').getAttribute('aria-checked') !== 'true');
+  saveConfig();
+};
+['action', 'pause', 'pauseUnit'].forEach(id => $(id).onchange = saveConfig);
+
+const choice = { kind: 'interval', target: 'all' };
+function timerParams() {
+  const p = { ch: choice.target, delay: 0, on: 0, off: 0, cycles: 1 };
+  if (choice.kind === 'in') p.delay = seconds('delay');
+  else p.on = seconds('on');
+  if (choice.kind === 'interval') {
+    p.off = seconds('off');
+    const n = Number($('cycles').value);
+    p.cycles = $('cycles').value !== '' && Number.isInteger(n) && n >= 0 && n <= 999 ? n : null;
+  }
+  return Object.values(p).includes(null) ? null : p;
+}
+function showTimer() {
+  for (const id of ['kind', 'target'])
+    $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === choice[id]));
+  document.querySelectorAll('[data-for]').forEach(r => r.hidden = !r.dataset.for.split(' ').includes(choice.kind));
+  const p = timerParams();
+  $('start').disabled = !p;
+  const who = { all: 'Blitz und Sirene', blitz: 'Blitz', sirene: 'Sirene' }[choice.target];
+  $('summary').textContent = !p ? 'Bitte ganze Zahlen eingeben, Zeiten von 1 s bis 24 h, höchstens 999 Durchgänge.'
+    : who + ': ' + (choice.kind === 'in' ? 'in ' + words(p.delay) + ' an, bis du ausschaltest.'
+    : choice.kind === 'for' ? 'ab jetzt ' + words(p.on) + ' an, dann aus.'
+    : words(p.on) + ' an, ' + words(p.off) + ' aus, ' + (p.cycles ? p.cycles + (p.cycles === 1 ? ' Durchgang.' : ' Durchgänge.') : 'endlos.'));
+}
+for (const id of ['kind', 'target'])
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { choice[id] = b.dataset.v; showTimer(); });
+['delay', 'delayUnit', 'on', 'onUnit', 'off', 'offUnit', 'cycles'].forEach(id => $(id).oninput = showTimer);
+$('start').onclick = () => { const p = timerParams(); if (p) send('timer', p); };
+
+showTimer();
+poll();
+</script>
+</body>
+</html>

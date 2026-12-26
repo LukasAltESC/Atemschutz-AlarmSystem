@@ -1,8 +1,34 @@
-# ESP32-Relaisboard
+# Atemschutz-Alarm
 
-PlatformIO-Projekt (Arduino-Framework) für das Board LC-Relay-ESP32-2R-D5.
+Alarmsteuerung mit Blitz und Sirene für Atemschutzübungen beim THW Donaueschingen. Atemschutzgeräteträger sollen unter Stress arbeiten und den Alarm über einen roten Knopf abschalten. Bedient wird das System per Handy über ein eigenes WLAN.
 
-**Stand:** Bisher enthält das Projekt nur einen Testsketch, der die beiden Relais abwechselnd für je eine Sekunde schaltet. Die LED leuchtet, solange Relais 1 an ist.
+> [!IMPORTANT]
+> Das System ist für Übungen gedacht. Es ersetzt weder zugelassene Warngeräte noch die Atemschutzüberwachung.
+
+## Funktionen
+
+- Eigenes WLAN mit Captive Portal, die Oberfläche öffnet sich beim Verbinden meist von selbst
+- Blitz und Sirene einzeln oder zusammen schalten
+- Timer: Intervall (z. B. 1 min an, 1 min aus), „noch 2 min an“, „in 2 min an“
+- Roter Knopf mit wählbarer Funktion: Alarm ganz aus, nur Sirene aus, nur Blitz aus, Sirene oder beides pausieren, Alarm auslösen
+- Knopffunktion abschaltbar: Der Druck wird dann nur auf dem Handy gemeldet
+- Dunkle und helle Darstellung
+- Updates per WLAN (OTA)
+
+Gut zu wissen:
+
+- Nach einem Neustart oder Stromausfall ist der Alarm immer aus. Nur die Knopfeinstellungen bleiben gespeichert.
+- Timer und Knopf laufen auf dem Board weiter, auch wenn kein Handy verbunden ist.
+- Der Knopf bricht einen Timer nicht ab, der noch auf seinen Start wartet. „Alles aus“ in der Oberfläche schon.
+
+## Bedienung
+
+1. Mit dem WLAN `Atemschutz-Alarm` verbinden (derzeit offen, ohne Passwort).
+2. Öffnet sich die Oberfläche nicht von selbst: `http://192.168.4.1/` im Browser aufrufen.
+3. Meldet das Handy „kein Internet“, trotzdem verbunden bleiben.
+
+> [!WARNING]
+> Im offenen WLAN kann jeder in Reichweite den Alarm bedienen. Für ein Passwort `WLAN_PASSWORT` in `src/config.h` setzen (8 bis 63 Zeichen, WPA2 lässt kürzere nicht zu).
 
 ## Hardware
 
@@ -11,9 +37,10 @@ PlatformIO-Projekt (Arduino-Framework) für das Board LC-Relay-ESP32-2R-D5.
 
 | Funktion | GPIO |
 |---|---|
-| Relais 1 | 16 (HIGH = an) |
-| Relais 2 | 17 (HIGH = an) |
-| LED | 23 |
+| Relais 1: Blitz | 16 (HIGH = an) |
+| Relais 2: Sirene | 17 (HIGH = an) |
+| LED (an, solange ein Relais an ist) | 23 |
+| Roter Knopf | 32 (gegen GND) |
 | Taster IO0 | 0 |
 
 Der Taster EN löst einen Reset aus. Die Pinbelegung stammt aus der [ESPHome-Dokumentation](https://devices.esphome.io/devices/esp32-relay-x2/).
@@ -35,6 +62,12 @@ Der Taster EN löst einen Reset aus. Die Pinbelegung stammt aus der [ESPHome-Dok
 - Der Adapter muss 3,3-V-Pegel haben. Die ESP32-Pins vertragen keine 5 V.
 - Nie zwei Stromquellen gleichzeitig anschließen.
 - Es gibt getrennte Klemmen für 5 V und für höhere Gleichspannung. Nicht verwechseln.
+
+### Roter Knopf
+
+Einen Taster (Schließer) zwischen **GPIO 32** und **GND** anschließen, ohne Fremdspannung. Vorher prüfen, ob IO32 auf der Stiftleiste herausgeführt ist. Sonst `PIN_KNOPF` in `src/config.h` ändern, z. B. auf 33, 25, 26 oder 27.
+
+Der interne Pull-up reicht für kurze Leitungen. Bei mehreren Metern zusätzlich 4,7 kΩ zwischen GPIO 32 und 3,3 V sowie 100 nF zwischen GPIO 32 und GND direkt am Board vorsehen. Sonst kann der Knopf durch Störungen von selbst auslösen.
 
 ## Treiberproblem CH340 (Windows)
 
@@ -61,7 +94,26 @@ PermissionError(13, 'Ein an das System angeschlossenes Gerät funktioniert nicht
 - Windows Update kann wieder einen neueren Treiber einspielen. Kommt Fehler 31 zurück, zuerst die Treiberversion prüfen.
 - Hintergrund: [esptool-Issue 879](https://github.com/espressif/esptool/issues/879)
 
-## Flashen
+## Zugangsdaten für OTA und Heim-WLAN
+
+`src/secrets.example.h` als `src/secrets.h` kopieren und ausfüllen. Die Datei steht in `.gitignore` und bleibt nur auf dem eigenen Rechner.
+
+- `OTA_PASSWORT`: Ohne Passwort bleibt OTA abgeschaltet, weil sonst jeder im offenen WLAN das Board umprogrammieren könnte. Erlaubt sind Buchstaben ohne Umlaute, Ziffern und `_ . -`.
+- `HEIM_SSID`, `HEIM_PASSWORT`: Findet das Board dieses WLAN beim Einschalten, verbindet es sich zusätzlich damit. Das eigene WLAN bleibt aktiv. Gesucht wird nur beim Start. Auch im Heim-WLAN ist die Oberfläche ohne Anmeldung erreichbar.
+
+**Die Datei vor dem ersten Flashen per Kabel anlegen**, sonst geht das nächste Update wieder nur per Kabel.
+
+## Flashen per WLAN (OTA)
+
+Geht, sobald einmal eine Version mit `OTA_PASSWORT` per Kabel geflasht wurde.
+
+1. Rechner und Board ins selbe Netz bringen: entweder beide ins Heim-WLAN oder den Rechner ins WLAN `Atemschutz-Alarm`.
+2. In PlatformIO die Umgebung **ota** wählen und **Upload** klicken, oder `pio run -e ota -t upload`.
+3. Das Board startet danach von selbst neu. Dabei geht ein laufender Alarm aus.
+
+Wird `atemschutz-alarm.local` nicht gefunden, in `platformio.ini` unter `[env:ota]` als `upload_port` die IP-Adresse eintragen: `192.168.4.1` im WLAN des Boards, sonst die Adresse aus dem Serial Monitor. Bricht der Upload mit `No response from device` ab, blockiert oft die Windows-Firewall Python.
+
+## Flashen per Kabel
 
 Voraussetzung ist VS Code mit der Erweiterung PlatformIO. In `platformio.ini` ist `COM4` eingetragen. Den tatsächlichen Port im Geräte-Manager prüfen und bei Bedarf `upload_port` und `monitor_port` anpassen.
 
@@ -71,10 +123,10 @@ Der Adapter schaltet den ESP32 nicht selbst in den Download-Modus, deshalb vor j
 2. **IO0 halten → EN kurz drücken → 1 Sekunde warten → IO0 loslassen.**
 3. Optional im Serial Monitor (115200 Baud) prüfen: `waiting for download`
 4. Serial Monitor schließen, sonst ist der COM-Port belegt.
-5. In PlatformIO **Upload** klicken.
+5. In PlatformIO die Umgebung **esp32dev** wählen und **Upload** klicken.
 6. Nach `SUCCESS` **EN kurz drücken**, ohne IO0. Erst dann startet das Programm.
 
-Zuletzt gebaut mit der Plattform `espressif32` 7.0.1.
+Die Plattform ist auf `espressif32` 9.0.0 festgelegt (Arduino-Core 4.0.0).
 
 ## Fehlersuche
 
@@ -84,3 +136,13 @@ Zuletzt gebaut mit der Plattform `espressif32` 7.0.1.
 | `Wrong boot mode detected`, `SPI_FAST_FLASH_BOOT` | Tastenfolge wiederholen oder IO0 beim Reset mit GND verbinden |
 | `No serial data received` | Strom, GND und TX/RX prüfen, dann Tastenfolge wiederholen |
 | `Brownout detector` | Stärkeres 5-V-Netzteil verwenden (ab 1 A) |
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `src/config.h` | WLAN-Name, WLAN-Passwort, Pins |
+| `src/main.cpp` | WLAN, Webserver, OTA, Ein- und Ausgänge |
+| `lib/alarm/` | Alarmlogik ohne Hardwarezugriff |
+| `web/index.html` | Weboberfläche, wird in die Firmware eingebettet |
+| `test/` | Tests der Alarmlogik, `pio test -e native` (braucht einen C++-Compiler) |

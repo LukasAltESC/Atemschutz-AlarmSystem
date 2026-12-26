@@ -153,16 +153,20 @@ static void startWebServer() {
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirectToPortal);
 }
 
-// Sucht das Heim-WLAN einmal beim Start. Rückgabe: dessen Kanal, 0 = nicht da.
+// Sucht das Heim-WLAN einmal beim Start, gezielt und mit kurzer Zeit je Kanal,
+// damit das eigene WLAN schnell da ist. Rückgabe: dessen Kanal, 0 = nicht da.
 static int findHomeNetwork() {
   if (!HEIM_SSID[0]) return 0;
   WiFi.mode(WIFI_STA);
-  const int count = WiFi.scanNetworks();
+  const uint32_t start = millis();
+  const int count = WiFi.scanNetworks(false, false, false, HEIM_SUCHE_MS_JE_KANAL, 0, HEIM_SSID);
   int channel = 0;
   for (int i = 0; i < count && !channel; i++) {
     if (WiFi.SSID(i) == HEIM_SSID) channel = WiFi.channel(i);
   }
   WiFi.scanDelete();
+  Serial.printf("Heim-WLAN %s (Suche %lu ms)\n", channel ? "gefunden" : "nicht gefunden",
+                static_cast<unsigned long>(millis() - start));
   return channel;
 }
 
@@ -184,13 +188,13 @@ static void startWifi() {
                 password ? "mit Passwort" : "offen", WiFi.softAPIP().toString().c_str());
 
   if (homeActive) {
-    WiFi.begin(HEIM_SSID, HEIM_PASSWORT);
+    WiFi.begin(HEIM_SSID, HEIM_PASSWORT, homeChannel);
     homeLastSeen = millis();
   }
 }
 
 // Die Suche nach einem verschwundenen Heim-WLAN würde das eigene WLAN stören.
-// Deshalb nach einer Minute aufgeben, bis zum nächsten Neustart.
+// Deshalb bald aufgeben, bis zum nächsten Neustart.
 static void watchHomeNetwork() {
   if (!homeActive) return;
   static bool wasConnected = false;
@@ -201,7 +205,7 @@ static void watchHomeNetwork() {
   wasConnected = connected;
   if (connected) {
     homeLastSeen = millis();
-  } else if (millis() - homeLastSeen > 60000) {
+  } else if (millis() - homeLastSeen > HEIM_AUFGEBEN_MS) {
     Serial.println("Heim-WLAN nicht erreichbar, nur noch eigenes WLAN");
     homeActive = false;
     WiFi.enableSTA(false);

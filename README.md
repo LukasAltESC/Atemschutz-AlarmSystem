@@ -96,12 +96,15 @@ PermissionError(13, 'Ein an das System angeschlossenes Gerät funktioniert nicht
 
 ## Zugangsdaten für OTA und Heim-WLAN
 
-`src/secrets.example.h` als `src/secrets.h` kopieren und ausfüllen. Die Datei steht in `.gitignore` und bleibt nur auf dem eigenen Rechner.
+Die Zugangsdaten stehen in `src/secrets.h`. Der erste Build legt die Datei aus der Vorlage `src/secrets.example.h` an, danach ausfüllen und neu bauen. Sie steht in `.gitignore` und bleibt nur auf dem eigenen Rechner.
+
+> [!CAUTION]
+> Dieses Repo ist öffentlich. Echte Zugangsdaten nie in `secrets.example.h` eintragen und keine gebaute `firmware.bin` weitergeben: Sie enthält die Passwörter im Klartext.
 
 - `OTA_PASSWORT`: Ohne Passwort bleibt OTA abgeschaltet, weil sonst jeder im offenen WLAN das Board umprogrammieren könnte. Erlaubt sind Buchstaben ohne Umlaute, Ziffern und `_ . -`.
-- `HEIM_SSID`, `HEIM_PASSWORT`: Findet das Board dieses WLAN beim Einschalten, verbindet es sich zusätzlich damit. Das eigene WLAN bleibt aktiv. Gesucht wird nur beim Start. Auch im Heim-WLAN ist die Oberfläche ohne Anmeldung erreichbar.
+- `HEIM_SSID`, `HEIM_PASSWORT`: Findet das Board dieses WLAN beim Einschalten, verbindet es sich zusätzlich damit. Gesucht wird nur beim Start und nur kurz (rund 2 Sekunden), danach startet in jedem Fall das eigene WLAN. Klappt die Verbindung zum Heim-WLAN 20 Sekunden lang nicht, gibt das Board bis zum nächsten Neustart auf. Auch im Heim-WLAN ist die Oberfläche ohne Anmeldung erreichbar.
 
-**Die Datei vor dem ersten Flashen per Kabel anlegen**, sonst geht das nächste Update wieder nur per Kabel.
+**Die Datei vor dem ersten Flashen per Kabel ausfüllen**, sonst geht das nächste Update wieder nur per Kabel.
 
 ## Flashen per WLAN (OTA)
 

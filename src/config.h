@@ -16,6 +16,10 @@ constexpr char WLAN_PASSWORT[] = "";
 constexpr int WLAN_KANAL = 6;
 constexpr int WLAN_MAX_GERAETE = 8;
 
+// Heim-WLAN: Suchzeit je Kanal (13 Kanäle) und Zeit ohne Verbindung bis zum Aufgeben
+constexpr int HEIM_SUCHE_MS_JE_KANAL = 120;
+constexpr int HEIM_AUFGEBEN_MS = 20000;
+
 static_assert(sizeof(WLAN_PASSWORT) == 1 ||
                   (sizeof(WLAN_PASSWORT) >= 9 && sizeof(WLAN_PASSWORT) <= 64),
               "WLAN_PASSWORT muss leer sein oder 8 bis 63 Zeichen haben");
